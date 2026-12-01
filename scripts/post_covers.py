@@ -32,6 +32,8 @@ Nothing new. It redraws, at thumbnail scale:
   through the bulk of the points in white.
 * ml-cv-cover.png: five rows of five blocks, the fold that is held out in
   each round in vermilion and the four that are trained on in sky blue.
+* ml-reg-cover.png: the constraint regions of ridge, the lasso and the
+  elastic net, one inside the other, touching at four points on the axes.
 * devops-cover.png: the DevOps loop as an infinity sign, development in
   blue and operations in vermilion, with a dot for each of its eight phases.
 * devops-voting-cover.png: the five parts of the voting app as boxes along
@@ -513,6 +515,25 @@ def cover_ml_cv(out, dpi):
     plt.close(fig)
 
 
+def cover_ml_reg(out, dpi):
+    # Regularisation as a choice of shape: the disc of ridge in sky blue, the
+    # diamond of the lasso in white, and between them the region of the
+    # elastic net in vermilion.
+    fig = plt.figure(figsize=SIZE)
+    ax = banner_axes(fig)
+    g1, g2 = np.meshgrid(np.linspace(-1.5, 1.5, 500), np.linspace(-1.5, 1.5, 500))
+    a1, a2 = np.abs(g1), np.abs(g2)
+    ax.contour(g1, g2, g1**2 + g2**2, levels=[1.0], colors=[SKY], linewidths=2.4)
+    ax.contour(g1, g2, (0.5 * (a1 + a2) + 0.25 * (g1**2 + g2**2)) / 0.75, levels=[1.0], colors=[LIGHT], linewidths=2.8)
+    ax.contour(g1, g2, a1 + a2, levels=[1.0], colors=["white"], linewidths=2.4)
+    ax.scatter([1, 0, -1, 0], [0, 1, 0, -1], s=60, color=AMBER, edgecolors=PETROL_DEEP, linewidths=1.0, zorder=4)
+    ax.set_aspect("equal")
+    ax.set_xlim(-2.0, 2.0)
+    ax.set_ylim(-1.5, 1.5)
+    fig.savefig(out, dpi=dpi)
+    plt.close(fig)
+
+
 COVERS = {
     "euler": ("euler-maruyama-cover.png", cover_euler_maruyama),
     "infomeasure": ("infomeasure-cover.png", cover_infomeasure),
@@ -528,6 +549,7 @@ COVERS = {
     "ml-gd": ("ml-gd-cover.png", cover_ml_gd),
     "ml-linreg-ex": ("ml-linreg-ex-cover.png", cover_ml_linreg_ex),
     "ml-cv": ("ml-cv-cover.png", cover_ml_cv),
+    "ml-reg": ("ml-reg-cover.png", cover_ml_reg),
 }
 
 
