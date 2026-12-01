@@ -27,6 +27,9 @@ Nothing new. It redraws, at thumbnail scale:
   over the contours of the valley.
 * ml-md-cover.png: the gradient field of a bowl-shaped function over its
   contours, with one arrow picked out in vermilion.
+* ml-linreg-ex-cover.png: points around a line with three outliers in amber,
+  the least-squares line pulled towards them in vermilion, and the line
+  through the bulk of the points in white.
 * devops-cover.png: the DevOps loop as an infinity sign, development in
   blue and operations in vermilion, with a dot for each of its eight phases.
 * devops-voting-cover.png: the five parts of the voting app as boxes along
@@ -460,6 +463,34 @@ def cover_ml_md(out, dpi):
     plt.close(fig)
 
 
+def cover_ml_linreg_ex(out, dpi, seed=3, n=14):
+    # The exercise on losses in miniature: points around a line, three of them
+    # far too high, in amber. The least-squares line, in vermilion, is pulled
+    # towards them. The line that follows the bulk of the points is white.
+    rng = np.random.default_rng(seed)
+    x = np.linspace(0.07, 0.93, n) + rng.uniform(-0.02, 0.02, n)
+    clean = 0.12 + 0.42 * x
+    y = clean + 0.035 * rng.standard_normal(n)
+    bad = np.array([2, 6, 11])
+    y[bad] += np.array([0.42, 0.36, 0.3])
+    X = np.column_stack([np.ones_like(x), x])
+    w = fit_least_squares(X, y)
+    good = np.setdiff1d(np.arange(n), bad)
+    w_bulk = fit_least_squares(X[good], y[good])
+    xx = np.array([0.0, 1.0])
+
+    fig = plt.figure(figsize=SIZE)
+    ax = banner_axes(fig)
+    ax.plot(xx, w[0] + w[1] * xx, color=LIGHT, lw=2.6, solid_capstyle="round", zorder=2)
+    ax.plot(xx, w_bulk[0] + w_bulk[1] * xx, color="white", lw=3.0, solid_capstyle="round", zorder=3)
+    ax.scatter(x[good], y[good], s=70, color=SKY, edgecolors=PETROL_DEEP, linewidths=1.0, zorder=4)
+    ax.scatter(x[bad], y[bad], s=90, marker="D", color=AMBER, edgecolors=PETROL_DEEP, linewidths=1.0, zorder=4)
+    ax.set_xlim(-0.04, 1.04)
+    ax.set_ylim(0.0, 1.0)
+    fig.savefig(out, dpi=dpi)
+    plt.close(fig)
+
+
 COVERS = {
     "euler": ("euler-maruyama-cover.png", cover_euler_maruyama),
     "infomeasure": ("infomeasure-cover.png", cover_infomeasure),
@@ -473,6 +504,7 @@ COVERS = {
     "ml-linreg": ("ml-linreg-cover.png", cover_ml_linreg),
     "ml-md": ("ml-md-cover.png", cover_ml_md),
     "ml-gd": ("ml-gd-cover.png", cover_ml_gd),
+    "ml-linreg-ex": ("ml-linreg-ex-cover.png", cover_ml_linreg_ex),
 }
 
 
