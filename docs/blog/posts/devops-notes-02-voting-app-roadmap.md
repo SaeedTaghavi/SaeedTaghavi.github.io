@@ -1,5 +1,4 @@
 ---
-draft: true
 date:
   created: 2026-11-23
 categories:
