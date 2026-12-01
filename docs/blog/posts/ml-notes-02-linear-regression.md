@@ -30,7 +30,7 @@ Every learning method has two phases. In training we use the examples to build a
 
 <figure markdown="span">
   ![Two panels with the same fitted line: on the left the training points and one residual, on the right the test points and the prediction for a new input](img/ml-linreg-problem.png){ loading=lazy }
-  <figcaption>The setting on forty points with one feature. Left: the training set, 30 points in blue, and the line that fits them best, in vermilion. The grey segment is the residual of one point. Right: the same line with the test set, 10 points in amber that were put aside before training. The dashed lines show a prediction: go up from a new input x to the line, and read off ŷ.</figcaption>
+  <figcaption>The setting on forty points with one feature. Left: the training set, 30 points in blue, and the line that fits them best, in red. The grey segment is the residual of one point. Right: the same line with the test set, 10 points in amber that were put aside before training. The dashed lines show a prediction: go up from a new input x to the line, and read off ŷ.</figcaption>
 </figure>
 
 The figure names the parts.
@@ -307,7 +307,7 @@ The figure shows this on 50 points scattered around the line $y = 1 + 1.5x$ with
 
 <figure markdown="span">
   ![Three panels: data with fitted lines, contours of the loss with the path of gradient descent, and the loss against the step number for three learning rates](img/ml-linreg-gradient-descent.png){ loading=lazy }
-  <figcaption>The same descent seen in the two spaces. Left, data space: the line after 0, 1 and 2 steps in grey, and the least-squares line in vermilion. Middle, parameter space: contours of the loss, the iterates in blue, and the solution of the normal equations as a star. One step reaches the floor of the valley, and the rest crawl along it. Right: the distance of the loss from its minimum for three learning rates. With 0.02 the descent is correct but slow, with 0.5 it converges, and with 0.91, just above the limit of 0.888, it diverges.</figcaption>
+  <figcaption>The same descent seen in the two spaces. Left, data space: the line after 0, 1 and 2 steps in grey, and the least-squares line in red. Middle, parameter space: contours of the loss, the iterates in blue, and the solution of the normal equations as a star. One step reaches the floor of the valley, and the rest crawl along it. Right: the distance of the loss from its minimum for three learning rates. With 0.02 the descent is correct but slow, with 0.5 it converges, and with 0.91, just above the limit of 0.888, it diverges.</figcaption>
 </figure>
 
 With $\eta = 0.5$ the steep direction is done after one or two steps, since its factor is $1 - 0.5 \cdot 2.251 = -0.13$. The flat direction has the factor $1 - 0.5 \cdot 0.137 = 0.93$, and the descent needs 175 steps to come within $10^{-6}$ of the exact weights. The best fixed rate, 0.838, needs 119.
@@ -438,7 +438,7 @@ fitted to $N = 10$ points. The points are $y = \sin(2\pi x)$ at ten evenly space
 
 <figure markdown="span">
   ![Four fits of polynomials of order 0, 1, 3 and 9 to ten noisy points of a sine, and the training and test error for every order from 0 to 9](img/ml-linreg-polynomial.png){ loading=lazy }
-  <figcaption>Left: polynomials of order 0, 1, 3 and 9, in vermilion, fitted to the same ten points, in blue. The grey curve is sin(2πx), which the fit never sees. Right: the root-mean-square error on the ten training points (blue circles) and on 100 new test points (vermilion squares). The dashed line is the standard deviation of the noise, 0.3, below which no model can get on new data.</figcaption>
+  <figcaption>Left: polynomials of order 0, 1, 3 and 9, in red, fitted to the same ten points, in blue. The grey curve is sin(2πx), which the fit never sees. Right: the root-mean-square error on the ten training points (blue circles) and on 100 new test points (red squares). The dashed line is the standard deviation of the noise, 0.3, below which no model can get on new data.</figcaption>
 </figure>
 
 **Underfitting.** A constant and a straight line cannot follow a sine, however the weights are chosen. The best function is simply not in the search space. A polynomial of order $M$ has at most $M - 1$ turning points, so a curve with one maximum and one minimum needs at least order 3. A model that is too simple for the data has a large error on the training data and on new data alike.
@@ -464,7 +464,7 @@ Overfitting is not a matter of the model alone. It is the model measured against
 
 If the test data decide the order, they are no longer unseen, and the error we report is too optimistic. The honest procedure splits the data in three. The **training set** fits the weights. The **validation set** compares models of different complexity and picks one. The **test set** is used once, at the very end, to report how good the chosen model is.
 
-With little data, holding out a validation set is wasteful, and cross-validation is used instead. Cut the training data into $K$ parts, typically 5 or 10. Train on $K - 1$ of them, measure the error on the part left out, repeat so that each part is left out once, and average the $K$ errors. Every point is used for training and for validation, at the cost of $K$ training runs per candidate model.
+With little data, holding out a validation set is wasteful, and cross-validation is used instead. Cut the training data into $K$ parts, typically 5 or 10. Train on $K - 1$ of them, measure the error on the part left out, repeat so that each part is left out once, and average the $K$ errors. Every point is used for training and for validation, at the cost of $K$ training runs per candidate model. <!-- When the cross-validation post is published, add here: The method has [a post of its own](cross-validation.md), with a worked example and the ways in which it goes wrong. -->
 
 ## Regularisation
 
@@ -474,7 +474,7 @@ $$
 J_{\text{reg}}(\mathbf{w}) = J_{\text{MSE}}(\mathbf{w}) + \lambda\,R(\mathbf{w}).
 $$
 
-The first term asks for a good fit to the data. The second, the penalty $R$, asks for small weights. The two pull in different directions and live on different scales, and the regularisation parameter $\lambda \ge 0$ sets the exchange rate between them. It cannot be negative: a negative $\lambda$ would reward large weights, and with a strong enough reward the loss would have no minimum at all. Otherwise there is no natural range for it. It does not have to lie between 0 and 1, and depending on the scales of the targets and of the features a good value can be $10^{-5}$ or $10^{3}$.
+The first term asks for a good fit to the data. The second, the penalty $R$, asks for small weights. "Changing the loss function" and "adding a penalty" are one step, described two ways: the new loss is the old loss plus the penalty. The two terms pull in different directions and live on different scales, and the regularisation parameter $\lambda \ge 0$ sets the exchange rate between them. It cannot be negative: a negative $\lambda$ would reward large weights, and with a strong enough reward the loss would have no minimum at all. Otherwise there is no natural range for it. It does not have to lie between 0 and 1, and depending on the scales of the targets and of the features a good value can be $10^{-5}$ or $10^{3}$.
 
 ### Ridge regression
 
@@ -484,7 +484,7 @@ $$
 J_{\text{ridge}}(\mathbf{w}) = \frac{1}{2N}\lVert\boldsymbol{\Phi}\mathbf{w} - \mathbf{y}\rVert^2 + \frac{\lambda}{2}\lVert\mathbf{w}\rVert^2 .
 $$
 
-The penalty is quadratic, so everything that worked for the squared error still works. The gradient is
+The penalty (the term $\tfrac{\lambda}{2}\lVert\mathbf{w}\rVert^2$) is quadratic, so everything that worked for the squared error still works. The gradient is
 
 $$
 \nabla J_{\text{ridge}}(\mathbf{w}) = \frac{1}{N}\boldsymbol{\Phi}^\top(\boldsymbol{\Phi}\mathbf{w} - \mathbf{y}) + \lambda\mathbf{w},
@@ -535,7 +535,7 @@ Applied to the order-9 polynomial and the ten points from before:
 
 <figure markdown="span">
   ![The order-9 polynomial fitted with a weak and with a strong penalty, and the training and test error against the logarithm of the regularisation parameter](img/ml-linreg-regularisation.png){ loading=lazy }
-  <figcaption>The order-9 polynomial again, now with an L2 penalty. Left: with ln λ = −10 the ten weights are still there, but the curve is as smooth as the cubic. Middle: with ln λ = −2 the penalty wins and the curve is nearly flat. Right: training error (solid blue) and test error (dashed vermilion) against ln λ. The test error is lowest, 0.30, near ln λ = −10.</figcaption>
+  <figcaption>The order-9 polynomial again, now with an L2 penalty. Left: with ln λ = −10 the ten weights are still there, but the curve is as smooth as the cubic. Middle: with ln λ = −2 the penalty wins and the curve is nearly flat. Right: training error (solid blue) and test error (dashed red) against ln λ. The test error is lowest, 0.30, near ln λ = −10.</figcaption>
 </figure>
 
 | $\ln\lambda$ | $\lVert\mathbf{w}\rVert$ without the bias | Training error | Test error |
@@ -573,18 +573,55 @@ w^{\text{ridge}}_j = \frac{w^{\text{LS}}_j}{1 + \lambda},
 w^{\text{lasso}}_j = \operatorname{sign}\bigl(w^{\text{LS}}_j\bigr)\,\max\bigl(|w^{\text{LS}}_j| - \lambda,\; 0\bigr).
 $$
 
-Ridge divides every weight by the same number. A weight becomes smaller, but never zero. The lasso subtracts the same amount $\lambda$ from the size of every weight, and any weight smaller than $\lambda$ is gone. This operation is called soft thresholding. The reason is in the slopes of the two penalties. The pull of the ridge penalty towards zero is its derivative, $\lambda w$, which fades away as the weight gets small, so the data always win in the end. The pull of the lasso penalty is $\lambda\operatorname{sign}(w)$, which has the same strength however small the weight is, so a weight that the data support only weakly is pulled all the way to zero and held there.
+Ridge divides every weight by the same number. A weight becomes smaller, but never zero. The lasso subtracts the same amount $\lambda$ from the size of every weight, and any weight smaller than $\lambda$ is gone. This operation is called soft thresholding. The right panel of the figure further down draws both rules for $\lambda = 1$: a least-squares weight of 3 becomes 1.5 under ridge and 2 under the lasso, and a weight of 0.5 becomes 0.25 under ridge and exactly zero under the lasso. The reason is in the slopes of the two penalties. The pull of the ridge penalty towards zero is its derivative, $\lambda w$, which fades away as the weight gets small, so the data always win in the end. The pull of the lasso penalty is $\lambda\operatorname{sign}(w)$, which has the same strength however small the weight is, so a weight that the data support only weakly is pulled all the way to zero and held there.
 
-The geometric version of the argument is the picture found in every textbook. Minimising the penalised loss is the same as minimising the squared error subject to a budget, $\lVert\mathbf{w}\rVert_2 \le t$ or $\lVert\mathbf{w}\rVert_1 \le t$. The $L_2$ budget is a ball, round everywhere, and the elliptical contours of the squared error touch it at some generic point. The $L_1$ budget is a diamond, with corners on the axes, and a growing ellipse usually meets a corner first. At a corner, some coordinates are exactly zero.
+**The geometric interpretation.** The same argument can be drawn, and the drawing is found in every textbook. Minimising the penalised loss is the same as minimising the squared error subject to a budget on the weights: $\lVert\mathbf{w}\rVert_1 \le t$ for the lasso and $\lVert\mathbf{w}\rVert_2 \le t$ for ridge. A larger $\lambda$ corresponds to a smaller budget $t$. The budget marks out a part of weight space that the solution may not leave, the constraint region, and the two penalties differ in the form of that region. For ridge it is a disc, round everywhere. For the lasso it is a diamond, with its corners on the axes.
 
-The figure shows it on data built for the purpose: 60 examples with 12 standardised features, of which only the first three influence the target, with weights 3, $-2$ and 1.5, plus noise of standard deviation 1.
+<figure markdown="span">
+  ![Two panels with the same elliptical contours of a squared error around a least-squares solution. On the left the constraint region is a diamond and the lowest contour touches it at a corner on the vertical axis. On the right the region is a disc and the contour touches it at a point away from the axes](img/ml-linreg-constraint.png){ loading=lazy }
+  <figcaption>The forms of the constraint regions for the lasso, left, and for ridge regression, right, with two weights and the same budget t = 1. The ellipses are contours of the squared error around the least-squares solution, the cross. The solution of each method is the red dot, where the lowest contour that reaches the region touches it. For the lasso that is the corner (0, 1). For ridge it is the point (0.42, 0.91) on the rim.</figcaption>
+</figure>
+
+The contours of the squared error are ellipses around the least-squares solution, which lies outside the region. The solution under the budget is the point of the region on the lowest contour, the place where an ellipse growing outwards from the least-squares solution first touches the region. A disc has no special points, so the ellipse touches it somewhere on the rim, where both weights are different from zero. A diamond reaches furthest at its corners, so the ellipse usually meets a corner first, and at a corner one of the weights is exactly zero. In more dimensions the diamond has many more corners and edges, all of them places where some weights vanish. This is the whole difference in one picture: the lasso can set coefficients to zero, while the superficially similar ridge regression cannot.
+
+The next figures show it on data built for the purpose: 60 examples with 12 standardised features, of which only the first three influence the target, with weights 3, $-2$ and 1.5, plus noise of standard deviation 1. The data are simulated, so the truth is known. First the data themselves, before any fit.
+
+<figure markdown="span">
+  ![Twelve small scatter plots of the target against one feature each, with a fitted line. The first three show a clear trend, the other nine show shapeless clouds](img/ml-linreg-pairs.png){ loading=lazy }
+  <figcaption>The simulated data: the target against each of the twelve features in turn, with the least-squares line of that feature alone. The three features that matter are in red, the nine that do not in grey. The number r above each panel is the correlation coefficient of that feature with the target, explained below.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![A matrix of correlations between twelve features and the target. Three cells in the row of the target are strongly coloured, and the cells among the features are pale](img/ml-linreg-correlations.png){ loading=lazy width="450" }
+  <figcaption>The same data as a correlation matrix, red for positive and blue for negative. The last row and the last column belong to the target, and three cells stand out in them: the three features that matter. The other cells, the correlations of the features with each other, are all pale, because the features were drawn independently.</figcaption>
+</figure>
+
+The number $r$ in these figures is the correlation coefficient of two quantities, here of one feature $x$ and the target $y$:
+
+$$
+r = \frac{\sum_n (x_n - \bar x)(y_n - \bar y)}{\sqrt{\sum_n (x_n - \bar x)^2}\;\sqrt{\sum_n (y_n - \bar y)^2}} .
+$$
+
+It measures how closely the points follow a straight line, and it always lies between $-1$ and $1$. At $+1$ the points lie exactly on a rising line and at $-1$ on a falling one. At 0 there is no linear trend, and the cloud is shapeless. The sign gives the direction of the trend and the size its strength. It is tied to the fit of a line in two ways. The slope of the least-squares line through the points is $r$ times the spread of $y$ divided by the spread of $x$. And $r^2$ is the $R^2$ of that line, the share of the variance of the target that this one feature explains: 0.56 for the first feature and 0.21 for each of the other two that matter.
+
+Two things can be seen before any model is fitted. The three features that matter show up clearly, with correlations of 0.75, $-0.46$ and 0.46 with the target. And the nine that do not matter are not at zero. Their true effect is exactly nothing, and still their correlations with the target reach 0.16 in size, and the correlations among the features themselves run from $-0.32$ to $+0.27$. With only 60 examples, chance alone produces numbers of that size. This is the raw material of overfitting: a model with a weight for every feature will make use of those chance correlations. The next figure shows what each penalty does about it.
 
 <figure markdown="span">
   ![The weights of a ridge fit and of a lasso fit against the regularisation parameter, and the shrinkage each penalty applies to a single weight](img/ml-linreg-paths.png){ loading=lazy }
-  <figcaption>Left and middle: every weight as a function of λ. The three features that matter are in vermilion, the nine that do not in grey. Under ridge all twelve weights shrink together and none is ever zero. Under the lasso the nine irrelevant weights are exactly zero from λ ≈ 0.2, long before the relevant ones go. Right: what each penalty does to one weight when the features are orthonormal, for λ = 1. Ridge (dashed) scales it. The lasso (solid) shifts it towards zero and cuts off everything between −λ and λ.</figcaption>
+  <figcaption>Left and middle: the regularisation paths of ridge and of the lasso on the simulated data described above, with every weight drawn as a curve over λ. The three features that matter are in red, the nine that do not in grey. Under ridge all twelve weights shrink together and none is ever zero. Under the lasso the nine irrelevant weights are exactly zero from λ ≈ 0.2, long before the relevant ones go. Right: what each penalty does to a single weight, for λ = 1 and orthonormal features. This panel shows no data. It is the graph of the two formulas above. Across is the weight that least squares gives, upwards the weight that is left after the penalty. Without a penalty nothing changes, which is the grey diagonal. Ridge (dashed) halves every weight, so 3 becomes 1.5. The lasso (solid) moves every weight by 1 towards zero, so 3 becomes 2, and every weight between −1 and 1 becomes exactly zero. This is the previous figure, the constraint regions of the lasso and of ridge, seen for a single weight: the flat piece of the solid line is the corner of the diamond. It makes plain that the lasso penalty sets some weights to zero, where ridge only brings them to a value near zero.</figcaption>
 </figure>
 
 Ordinary least squares gives all twelve features a non-zero weight. The nine irrelevant ones get values between $-0.25$ and $0.17$, which is noise that the model has taken for signal. The lasso with $\lambda = 0.3$ keeps exactly the three features that matter, with weights 2.58, $-1.50$ and 1.18. Above $\lambda = 2.92$ every weight is zero. Ridge keeps all twelve at every $\lambda$.
+
+**The regularisation path.** The left and middle panels have a name. A plot of every weight as a curve over $\lambda$ is called a regularisation path, and it is the standard picture of a penalised model. One value of $\lambda$ gives one model. The path shows all of them at once.
+
+A path is read from right to left. At the far right the penalty is so strong that every weight is zero. As $\lambda$ gets smaller the weights leave zero, and under the lasso they do so one after another, each at a definite value of $\lambda$. Three things can be read off.
+
+- **Which features matter, and in what order.** The first weights to leave zero belong to the features that the model can least do without. Here the three relevant features enter first, the strongest at $\lambda = 2.92$, and the nine irrelevant ones only below about 0.2.
+- **How well a weight is determined.** A curve that runs flat over a wide range of $\lambda$ belongs to a weight that the data pin down. A curve that swings, or changes sign, belongs to a feature that is entangled with others.
+- **Where the chosen model sits.** Choosing $\lambda$ by cross-validation picks one vertical line through the picture. <!-- When the cross-validation post is published, link the word here: [cross-validation](cross-validation.md) --> The path shows what the neighbouring choices would have given, and how many features each of them keeps.
+
+For ridge the path differs in one respect: the curves fade towards zero together and never reach it. One caution when reading a path in a book or a paper: check the axis first. Some authors plot against $-\log\lambda$ or against the size of the weight vector, and then the picture is mirrored, with the empty model on the left.
 
 The example also shows the price. The three surviving weights are too small, 2.58 where least squares gives 2.88, because the lasso shrinks what it keeps by about $\lambda$. A common repair is to use the lasso only to select the features and then to fit ordinary least squares to the selected ones.
 
@@ -767,7 +804,7 @@ The decomposition is an average over training sets, and in practice we have only
 
 <figure markdown="span">
   ![For three values of the regularisation parameter, twenty fits to different data sets and the average of a hundred fits against the true sine, and the squared bias, variance and test error against the logarithm of the regularisation parameter](img/ml-linreg-bias-variance.png){ loading=lazy }
-  <figcaption>Left column: 20 of the 100 fits, for a strong, a medium and a weak penalty. Middle column: the average of all 100 fits, in vermilion, on the true function, in grey. Right: squared bias (dashed blue), variance (solid vermilion) and their sum with the noise (black), averaged over x, against ln λ. The amber diamonds are the test error measured directly on 2000 new points. The variance does not fall to zero for a strong penalty, because the unpenalised bias weight still follows the mean of each data set.</figcaption>
+  <figcaption>Left column: 20 of the 100 fits, for a strong, a medium and a weak penalty. Middle column: the average of all 100 fits, in red, on the true function, in grey. Right: squared bias (dashed blue), variance (solid red) and their sum with the noise (black), averaged over x, against ln λ. The amber diamonds are the test error measured directly on 2000 new points. The variance does not fall to zero for a strong penalty, because the unpenalised bias weight still follows the mean of each data set.</figcaption>
 </figure>
 
 | $\ln\lambda$ | Bias² | Variance | Bias² + variance + noise | Measured test error | Training error |

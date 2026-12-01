@@ -39,9 +39,16 @@ What it measures
                   order from 0 to 9.
 * regularisation: the order-9 polynomial with an L2 penalty, for a weak and a
                   strong penalty, and both errors against ln(lambda).
+* pairs:          the simulated data of the next figure before any fit: the
+                  target against each of its 12 features, of which 3 matter.
+* correlations:   the same data as a matrix of correlations between the 12
+                  features and the target.
 * paths:          the weights of a ridge and a lasso fit against the strength
                   of the penalty, on data where only 3 of 12 features matter,
                   and the shrinkage each penalty applies to a single weight.
+* constraint:     the constraint regions of the lasso (a diamond) and of ridge
+                  (a disc) for two weights, with the contours of a squared
+                  error and the point where the lowest contour touches each.
 * bias-variance:  100 data sets of 25 points, each fitted with 24 Gaussian
                   basis functions at three penalties; the individual fits,
                   their average, and bias^2, variance and test error against
@@ -454,15 +461,91 @@ def fig_regularisation(out, dpi, seed=31):
     plt.close(fig)
 
 
-def fig_paths(out, dpi, seed=0):
+def sparse_data(seed=0, N=60, P=12):
+    """60 examples with 12 standardised features. Only the first three influence the target."""
     rng = np.random.default_rng(seed)
-    N, P = 60, 12
     X = rng.standard_normal((N, P))
     X = (X - X.mean(axis=0)) / X.std(axis=0)
     w_true = np.zeros(P)
     w_true[:3] = (3.0, -2.0, 1.5)
     y = X @ w_true + rng.standard_normal(N)
     y = y - y.mean()  # centred, so no bias weight is needed
+    return X, y, w_true
+
+
+def fig_pairs(out, dpi, seed=0):
+    # The simulated data of the paths figure, before any fit: the target
+    # against each of the twelve features in turn, with the least-squares line
+    # of that feature alone. This is the row of a pair plot that matters here.
+    X, y, w_true = sparse_data(seed)
+    N, P = X.shape
+    r = np.array([np.corrcoef(X[:, j], y)[0, 1] for j in range(P)])
+    print("pairs: correlation of each feature with the target: " + ", ".join(f"x{j + 1} {v:+.2f}" for j, v in enumerate(r)))
+    print(f"pairs: irrelevant features: |r| from {np.abs(r[3:]).min():.2f} to {np.abs(r[3:]).max():.2f}; "
+          f"an |r| above {2 / np.sqrt(N):.2f} would look significant by the usual rule of thumb")
+    between = np.corrcoef(X, rowvar=False)
+    off = np.abs(between[np.triu_indices(P, 1)])
+    print(f"pairs: correlations between features: largest {off.max():.2f}, median {np.median(off):.2f}")
+
+    fig, axes = plt.subplots(2, 6, figsize=(10.5, 4.4), layout="constrained", sharex=True, sharey=True)
+    xx = np.array([-2.8, 2.8])
+    for j, ax in enumerate(axes.ravel()):
+        matters = w_true[j] != 0
+        colour = ACCENT if matters else MUTED
+        ax.plot(X[:, j], y, ls="none", marker="o" if matters else "s", ms=3.5, color=colour, alpha=0.9)
+        ax.plot(xx, r[j] * y.std() * xx, color=INK, lw=1.3)  # features have unit spread, so the slope is r * std(y)
+        ax.set_title(f"$x_{{{j + 1}}}$, $r$ = {r[j]:+.2f}", loc="left", fontsize=11.5, color=INK)
+        ax.set_xlim(-2.9, 2.9)
+        ax.set_xticks([-2, 0, 2])
+        tidy(ax)
+    for ax in axes[:, 0]:
+        ax.set_ylabel("target $y$", fontsize=12, color=INK)
+    for ax in axes[1]:
+        ax.set_xlabel("feature", fontsize=12, color=INK)
+    fig.savefig(out, dpi=dpi)
+    plt.close(fig)
+
+
+def fig_correlations(out, dpi, seed=0):
+    # The same data as one picture: the correlation of every pair among the
+    # twelve features and the target. Correlations lie around a meaningful
+    # centre, zero, so they get a diverging map: blue for negative, red for
+    # positive, light grey in the middle.
+    from matplotlib.colors import LinearSegmentedColormap
+
+    X, y, w_true = sparse_data(seed)
+    P = X.shape[1]
+    C = np.corrcoef(np.column_stack([X, y]), rowvar=False)
+    print("correlations: last row, the target against x1 to x12: " + ", ".join(f"{v:+.2f}" for v in C[-1, :-1]))
+    off = C[:P, :P][np.triu_indices(P, 1)]
+    print(f"correlations: between features, {off.size} pairs: from {off.min():+.2f} to {off.max():+.2f}, "
+          f"{int(np.sum(np.abs(off) > 0.26))} above 0.26 in size")
+
+    diverging = LinearSegmentedColormap.from_list("corr", [BLUE, "#e6eaed", ACCENT])
+    fig, ax = plt.subplots(figsize=(6.6, 5.6), layout="constrained")
+    im = ax.imshow(C, cmap=diverging, vmin=-1, vmax=1)
+    labels = [f"$x_{{{j + 1}}}$" for j in range(P)] + ["$y$"]
+    ax.set_xticks(range(P + 1))
+    ax.set_yticks(range(P + 1))
+    ax.set_xticklabels(labels, fontsize=11, color=INK)
+    ax.set_yticklabels(labels, fontsize=11, color=INK)
+    ax.axhline(P - 0.5, color=INK, lw=1.2)  # the target is set apart from the features
+    ax.axvline(P - 0.5, color=INK, lw=1.2)
+    for side in ax.spines.values():
+        side.set_visible(False)
+    ax.tick_params(length=0)
+    bar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.03, ticks=[-1, -0.5, 0, 0.5, 1])
+    bar.ax.tick_params(colors=INK, labelsize=11)
+    bar.outline.set_visible(False)
+    bar.set_label("correlation", fontsize=12, color=INK)
+    title(ax, "Twelve features and the target")
+    fig.savefig(out, dpi=dpi)
+    plt.close(fig)
+
+
+def fig_paths(out, dpi, seed=0):
+    X, y, w_true = sparse_data(seed)
+    N, P = X.shape
     relevant = w_true != 0
 
     lams = np.exp(np.linspace(np.log(1e-3), np.log(30.0), 200))
@@ -470,7 +553,7 @@ def fig_paths(out, dpi, seed=0):
     _, lasso, _ = lasso_path(X, y, alphas=lams)
     lasso = lasso.T[::-1]  # lasso_path returns the alphas in decreasing order
 
-    fig, axes = plt.subplots(1, 3, figsize=(10.5, 4.0), layout="constrained")
+    fig, axes = plt.subplots(1, 3, figsize=(10.5, 4.0), layout="constrained", width_ratios=[1, 1, 1.25])
     for ax, paths, name in ((axes[0], ridge, "Ridge, $L_2$"), (axes[1], lasso, "Lasso, $L_1$")):
         for j in np.flatnonzero(~relevant):
             ax.plot(lams, paths[:, j], color=MUTED, lw=1.0)
@@ -498,19 +581,25 @@ def fig_paths(out, dpi, seed=0):
     # Shrinkage of one weight when the features are orthonormal.
     ax = axes[2]
     lam = 1.0
-    w_ls = np.linspace(-3.5, 3.5, 400)
+    w_ls = np.linspace(-3.5, 3.0, 400)  # the curves end at the example
     ax.plot(w_ls, w_ls, color=MUTED, lw=1.2)
     ax.plot(w_ls, w_ls / (1.0 + lam), color=INK, lw=1.5, ls=(0, (5, 2)))
     ax.plot(w_ls, np.sign(w_ls) * np.maximum(np.abs(w_ls) - lam, 0.0), color=INK, lw=1.7)
     ax.axhline(0, color=INK, lw=0.5)
-    ax.annotate("no penalty", (-2.4, -3.45), fontsize=11, color=INK)
-    ax.annotate("ridge", (2.45, 0.78), fontsize=11, color=INK)
-    ax.annotate("lasso", (2.75, 2.15), fontsize=11, color=INK)
+    # One weight followed through all three lines: least squares gives 3.
+    ax.plot([3, 3], [-3.9, 3], color=MUTED, lw=1.0, ls=(0, (1, 2)))
+    ax.plot(3, 3, ls="none", marker="o", ms=6, color=MUTED)
+    ax.plot(3, 2, ls="none", marker="o", ms=7, color=INK)
+    ax.plot(3, 1.5, ls="none", marker="s", ms=6.5, mfc="white", mec=INK, mew=1.5)
+    ax.annotate("no penalty: 3", (3.25, 2.88), fontsize=11, color=INK)
+    ax.annotate("lasso: 2", (3.25, 1.88), fontsize=11, color=INK)
+    ax.annotate("ridge: 1.5", (3.25, 1.2), fontsize=11, color=INK)
     ax.annotate("lasso: exactly zero\nbetween $-\\lambda$ and $\\lambda$", (-0.95, -1.9), fontsize=11, color=INK)
-    ax.set_xlabel("least-squares weight", fontsize=12, color=INK)
-    ax.set_ylabel("penalised weight", fontsize=12, color=INK)
-    ax.set_aspect("equal")
-    title(ax, "Shrinkage, $\\lambda$ = 1")
+    ax.set_xlabel("weight without the penalty", fontsize=12, color=INK)
+    ax.set_ylabel("weight with the penalty", fontsize=12, color=INK)
+    ax.set_xlim(-3.7, 6.0)
+    ax.set_ylim(-3.9, 3.9)
+    title(ax, "One weight, $\\lambda$ = 1")
     tidy(ax)
 
     fig.savefig(out, dpi=dpi)
@@ -992,7 +1081,65 @@ def fig_rates(out, dpi):
     plt.close(fig)
 
 
+def fig_constraint(out, dpi):
+    # The geometric picture of the two penalties, for two weights. The squared
+    # error is a quadratic bowl around the least-squares solution c. The lasso
+    # confines the weights to a diamond, ridge to a disc of the same size t.
+    # The constrained solution is the point of the region with the lowest loss.
+    c = np.array([1.6, 1.8])
+    H = np.array([[0.5, 0.2], [0.2, 1.6]])
+    t = 1.0
+
+    def J(w1, w2):
+        d1, d2 = w1 - c[0], w2 - c[1]
+        return 0.5 * (H[0, 0] * d1**2 + 2 * H[0, 1] * d1 * d2 + H[1, 1] * d2**2)
+
+    # c lies outside both regions, so each solution is on the boundary.
+    a = np.linspace(-1.0, 1.0, 200001)
+    diamond = np.concatenate([np.column_stack([a, 1 - np.abs(a)]), np.column_stack([a, np.abs(a) - 1])]) * t
+    angle = np.linspace(0.0, 2 * np.pi, 400001)
+    circle = t * np.column_stack([np.cos(angle), np.sin(angle)])
+    best = {}
+    for name, edge in (("lasso", diamond), ("ridge", circle)):
+        w = edge[np.argmin(J(edge[:, 0], edge[:, 1]))]
+        best[name] = w
+        print(f"constraint: {name}: budget t = {t:g}, solution ({w[0]:.3f}, {w[1]:.3f}), loss {J(*w):.3f}; "
+              f"least squares at ({c[0]}, {c[1]}), loss 0")
+
+    fig, axes = plt.subplots(1, 2, figsize=(10.5, 5.1), layout="constrained")
+    g1, g2 = np.meshgrid(np.linspace(-1.6, 4.5, 400), np.linspace(-1.5, 3.3, 400))
+    panels = (("lasso", "Lasso: $|w_1| + |w_2| \\leq t$", np.array([[t, 0], [0, t], [-t, 0], [0, -t]])),
+              ("ridge", "Ridge: $w_1^2 + w_2^2 \\leq t^2$", circle[::400]))
+    for ax, (name, heading, outline) in zip(axes, panels):
+        w = best[name]
+        ax.axhline(0.0, color=MUTED, lw=1.0)
+        ax.axvline(0.0, color=MUTED, lw=1.0)
+        ax.fill(outline[:, 0], outline[:, 1], facecolor=BLUE, alpha=0.16, edgecolor="none")
+        ax.plot(*np.vstack([outline, outline[:1]]).T, color=BLUE, lw=1.8)
+        touching = J(*w)
+        ax.contour(g1, g2, J(g1, g2), levels=touching * np.array([0.08, 0.3, 0.6]), colors=MUTED, linewidths=0.9)
+        ax.contour(g1, g2, J(g1, g2), levels=[touching], colors=INK, linewidths=1.5)
+        ax.plot(*c, ls="none", marker="x", ms=9, mew=2.0, color=INK)
+        ax.plot(*w, ls="none", marker="o", ms=9, color=ACCENT, zorder=5)
+        ax.annotate("least-squares\nsolution", c + np.array([0.12, 0.1]), fontsize=11, color=INK)
+        ax.annotate("constraint\nregion", (-0.42, -0.2), fontsize=11, color=BLUE)
+        ax.set_aspect("equal")
+        ax.set_xlim(-1.6, 4.5)
+        ax.set_ylim(-1.5, 3.3)
+        ax.set_xlabel("$w_1$", fontsize=12, color=INK)
+        ax.set_ylabel("$w_2$", fontsize=12, color=INK)
+        title(ax, heading)
+        tidy(ax)
+    axes[0].annotate("solution at a corner:\n$w_1 = 0$ exactly", best["lasso"], (1.5, -0.9), fontsize=11, color=ACCENT,
+                     arrowprops=dict(arrowstyle="->", color=MUTED))
+    axes[1].annotate("solution on the rim:\nboth weights non-zero", best["ridge"], (1.5, -0.9), fontsize=11,
+                     color=ACCENT, arrowprops=dict(arrowstyle="->", color=MUTED))
+    fig.savefig(out, dpi=dpi)
+    plt.close(fig)
+
+
 FIGURES = {
+    "constraint": ("ml-linreg-constraint.png", fig_constraint),
     "problem": ("ml-linreg-problem.png", fig_problem),
     "step": ("ml-linreg-step.png", fig_step),
     "rates": ("ml-linreg-rates.png", fig_rates),
@@ -1004,6 +1151,8 @@ FIGURES = {
     "descent": ("ml-linreg-gradient-descent.png", fig_descent),
     "polynomial": ("ml-linreg-polynomial.png", fig_polynomial),
     "regularisation": ("ml-linreg-regularisation.png", fig_regularisation),
+    "pairs": ("ml-linreg-pairs.png", fig_pairs),
+    "correlations": ("ml-linreg-correlations.png", fig_correlations),
     "paths": ("ml-linreg-paths.png", fig_paths),
     "bias-variance": ("ml-linreg-bias-variance.png", fig_bias_variance),
 }
