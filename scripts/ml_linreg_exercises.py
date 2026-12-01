@@ -47,6 +47,10 @@ What it measures
 * onedataset: one data set with a correlated group, independent features and
              useless features at once: the regularisation paths of the three
              penalties, and the fitted weights next to the true ones.
+* torch:     the same models in PyTorch: the normal equations, gradient
+             descent with automatic gradients, three losses, ridge as weight
+             decay, and the lasso and elastic net with a soft-threshold step.
+             Needs the torch package and is skipped without it.
 
 Usage
 -----
@@ -1154,6 +1158,108 @@ def ex_onedataset(out, dpi):
     plt.close(fig)
 
 
+def ex_torch(out=None, dpi=None):
+    """The models of the earlier exercises once more, in PyTorch. Needs the torch package."""
+    try:
+        import torch
+    except ImportError:
+        print("torch: PyTorch is not installed (pip install torch), so this exercise is skipped")
+        return
+    import warnings
+
+    from sklearn.linear_model import ElasticNet, ElasticNetCV, Lasso, LassoCV, RidgeCV
+
+    warnings.simplefilter("ignore")
+    torch.set_default_dtype(torch.float64)
+
+    # The line of exercises 2 to 5: the normal equations, then autograd and gradient descent.
+    x, y, _, _ = line_data()
+    Xt, yt = torch.tensor(design(x)), torch.tensor(y)
+    print("torch: normal equations:", torch.linalg.solve(Xt.T @ Xt, Xt.T @ yt).numpy().round(4))
+    Zt = torch.tensor(design((x - x.mean()) / x.std()))
+    wt = torch.zeros(2, requires_grad=True)
+    (((Zt @ wt - yt) ** 2).mean() / 2).backward()
+    by_hand = Zt.T @ (Zt @ wt.detach() - yt) / len(yt)
+    print("torch: gradient at zero, autograd", wt.grad.numpy().round(4), "and by the formula", by_hand.numpy().round(4))
+
+    def fit_line(loss_of, optimiser_of, steps, decay=None):
+        wt = torch.zeros(2, requires_grad=True)
+        optimiser = optimiser_of([wt])
+        shrink = torch.optim.lr_scheduler.ExponentialLR(optimiser, gamma=decay) if decay else None
+        for _ in range(steps):
+            loss = loss_of(Zt @ wt)
+            optimiser.zero_grad()
+            loss.backward()
+            optimiser.step()
+            if shrink:
+                shrink.step()
+        slope = wt[1].item() / x.std()
+        return wt[0].item() - slope * x.mean(), slope
+
+    bias, slope = fit_line(lambda p: ((p - yt) ** 2).mean() / 2, lambda ps: torch.optim.SGD(ps, lr=0.5), 60)
+    print(f"torch: 60 steps of SGD: bias {bias:.4f}, slope {slope:.4f}")
+
+    # The three losses of exercise 4 on the damaged targets.
+    y_out = y.copy()
+    y_out[:5] += 9.0
+    yo = torch.tensor(y_out)
+    for name, loss_of in (("squares", lambda p: ((p - yo) ** 2).mean()), ("absolute", lambda p: (p - yo).abs().mean()),
+                          ("relative", lambda p: ((p - yo).abs() / yo.abs()).mean())):
+        bias, slope = fit_line(loss_of, lambda ps: torch.optim.Adam(ps, lr=0.05), 4000, decay=0.998)
+        print(f"torch: loss {name:9s} bias {bias:.3f}, slope {slope:.3f}")
+
+    # The three penalties on the data set of exercise 14.
+    X, y, _ = mixed_data()
+    N = len(y)
+    grid = np.logspace(-3, 3, 31)
+    ridge = RidgeCV(alphas=grid * N).fit(X, y)
+    lam_r = ridge.alpha_ / N
+    lam_l = LassoCV(cv=5, max_iter=100000).fit(X, y).alpha_
+    lam_e = ElasticNetCV(l1_ratio=0.5, cv=5, max_iter=100000).fit(X, y).alpha_
+    Xc, yc = torch.tensor(X - X.mean(axis=0)), torch.tensor(y - y.mean())
+    step_size = 1.0 / torch.linalg.eigvalsh(Xc.T @ Xc / N).max().item()
+
+    def train(penalty=None, weight_decay=0.0, steps=5000):
+        wt = torch.zeros(X.shape[1], requires_grad=True)
+        optimiser = torch.optim.SGD([wt], lr=step_size, weight_decay=weight_decay)
+        for _ in range(steps):
+            loss = ((Xc @ wt - yc) ** 2).mean() / 2
+            if penalty is not None:
+                loss = loss + penalty(wt)
+            optimiser.zero_grad()
+            loss.backward()
+            optimiser.step()
+        return wt.detach()
+
+    def train_prox(lam, mix=1.0, steps=20000):
+        wt = torch.zeros(X.shape[1], requires_grad=True)
+        for _ in range(steps):
+            grad, = torch.autograd.grad(((Xc @ wt - yc) ** 2).mean() / 2, wt)
+            with torch.no_grad():
+                moved = wt - step_size * grad
+                soft = torch.sign(moved) * torch.clamp(moved.abs() - step_size * lam * mix, min=0.0)
+                wt.copy_(soft / (1.0 + step_size * lam * (1.0 - mix)))
+        return wt.detach()
+
+    w_ridge = torch.tensor(ridge.coef_)
+    print(f"torch: ridge, lambda = {lam_r:.3f}: largest difference from scikit-learn, penalty in the loss "
+          f"{(train(penalty=lambda v: lam_r / 2 * (v ** 2).sum()) - w_ridge).abs().max().item():.0e}, weight decay "
+          f"{(train(weight_decay=lam_r) - w_ridge).abs().max().item():.0e}")
+    w_lasso = torch.tensor(Lasso(alpha=lam_l, tol=1e-13, max_iter=10**7).fit(X, y).coef_)
+    gone = w_lasso == 0
+    in_loss = train(penalty=lambda v: lam_l * v.abs().sum())
+    print(f"torch: lasso, lambda = {lam_l:.3f}: scikit-learn sets {int(gone.sum())} weights to zero; with the penalty in the "
+          f"loss {int((in_loss == 0).sum())} are zero, and those {int(gone.sum())} lie between "
+          f"{in_loss[gone].min().item():.3f} and {in_loss[gone].max().item():.3f}")
+    w_prox = train_prox(lam_l)
+    print(f"torch: lasso with the soft threshold: {int((w_prox == 0).sum())} zeros, the same features "
+          f"{bool(((w_prox == 0) == gone).all())}, largest difference {(w_prox - w_lasso).abs().max().item():.0e}")
+    w_enet = torch.tensor(ElasticNet(alpha=lam_e, l1_ratio=0.5, tol=1e-13, max_iter=10**7).fit(X, y).coef_)
+    w_prox = train_prox(lam_e, mix=0.5)
+    print(f"torch: elastic net with the soft threshold: {int((w_prox == 0).sum())} zeros, the same features "
+          f"{bool(((w_prox == 0) == (w_enet == 0)).all())}, largest difference {(w_prox - w_enet).abs().max().item():.0e}")
+
+
 FIGURES = {
     "line": (None, ex_line),
     "losses": ("ml-linreg-ex-losses.png", ex_losses),
@@ -1167,6 +1273,7 @@ FIGURES = {
     "variance": (None, ex_variance),
     "penalties": ("ml-linreg-ex-penalties.png", ex_penalties),
     "onedataset": ("ml-linreg-ex-penalty-paths.png", ex_onedataset),
+    "torch": (None, ex_torch),
 }
 
 

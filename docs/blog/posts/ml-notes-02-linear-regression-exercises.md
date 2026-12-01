@@ -5,7 +5,7 @@ date:
 categories:
   - Machine learning
 slug: machine-learning-notes-02-linear-regression-exercises
-description: "Fourteen exercises on linear regression with solutions: explore the data, fit a line, score it six ways, change the loss, regularise, model real data."
+description: "Fifteen exercises on linear regression with solutions: explore the data, fit a line, score it six ways, change the loss, regularise, model real data."
 cover: img/ml-linreg-ex-cover.png
 tags:
   - Machine learning
@@ -15,11 +15,11 @@ tags:
 
 # Machine learning notes, part 2, hands on: exercises in linear regression
 
-Reading a derivation is not the same as being able to use it. This post is the practical half of [part 2](ml-notes-02-linear-regression.md): fourteen exercises that follow its sections, from a line fitted by hand to a real medical data set with ten features. Each exercise states a task first. The solution, with code, numbers and a short discussion, is folded away underneath, so that you can try before you look.
+Reading a derivation is not the same as being able to use it. This post is the practical half of [part 2](ml-notes-02-linear-regression.md): fifteen exercises that follow its sections, from a line fitted by hand to a real medical data set with ten features. Each exercise states a task first. The solution, with code, numbers and a short discussion, is folded away underneath, so that you can try before you look.
 
 <!-- more -->
 
-The exercises use three small synthetic data sets, where the rule that produced the data is known and every answer can be checked against it, and one real one: the diabetes data that ships with scikit-learn, so nothing has to be downloaded. The real data are explored before they are modelled: what the target looks like, which features are related to it, and which are related to each other. Along the way every way of scoring a fit from part 2 is computed and compared: the sum of the residuals, the sum of their absolute values, the sum of their squares, the mean absolute error, the mean relative error and the coefficient of determination. And the central comparison of part 2, a model with and without regularisation, is made three times, on a curve, on the real data, and by simulation. One exercise asks a question of another kind: do two groups of patients need two different models? The last one sets the three penalties, ridge, the lasso and the elastic net, against each other on data built so that each of them wins once and the weak side of each one shows.
+The exercises use three small synthetic data sets, where the rule that produced the data is known and every answer can be checked against it, and one real one: the diabetes data that ships with scikit-learn, so nothing has to be downloaded. The real data are explored before they are modelled: what the target looks like, which features are related to it, and which are related to each other. Along the way every way of scoring a fit from part 2 is computed and compared: the sum of the residuals, the sum of their absolute values, the sum of their squares, the mean absolute error, the mean relative error and the coefficient of determination. And the central comparison of part 2, a model with and without regularisation, is made three times, on a curve, on the real data, and by simulation. One exercise asks a question of another kind: do two groups of patients need two different models? Exercise 14 sets the three penalties, ridge, the lasso and the elastic net, against each other on data built so that each of them wins once and the weak side of each one shows. The last exercise writes the same models once more in PyTorch, where the gradients come for free and the lasso needs one extra step.
 
 ## How to use this post
 
@@ -38,6 +38,8 @@ You need Python with NumPy, SciPy, scikit-learn, pandas and Matplotlib:
 ```bash
 pip install numpy scipy scikit-learn pandas matplotlib
 ```
+
+Only the last exercise needs one more package, PyTorch (`pip install torch`).
 
 The code blocks build on each other, in order. They start with the first data set, which the first five exercises share: 60 points around the line $y = 2 + 0.8x$, with Gaussian noise of standard deviation 1, split at random into 45 for training and 15 for testing.
 
@@ -1523,6 +1525,197 @@ The three sources of data have the same size: 40 features, 60 training examples,
     | Elastic net | with correlated groups, which it keeps together while still removing features; as a default, with $\alpha$ chosen by cross-validation | two hyperparameters and more computing; less sparse than the lasso; with a fixed $\alpha$ it is second best when the truth is purely sparse or purely dense |
 
     None of this says which penalty to use on a given real data set, where the truth is hidden. It says what each choice assumes. The lasso bets that most weights are zero, ridge that they are all small, and the elastic net that features come in groups. On real data the bet is checked the usual way, by the error on data the fit did not see, and by asking whether the selected features stay the same when the data change a little.
+
+## Exercise 15: the same models in PyTorch
+
+Everything so far used NumPy for the formulas and scikit-learn for the penalised fits. The same models can be written in PyTorch, the library that neural networks are built with. It offers one thing the other two do not: you write down the loss, and it works out the gradient. Seen from there, linear regression is the smallest neural network, one layer with no hidden units, and what is learned here carries over unchanged to larger ones.
+
+PyTorch is one more package to install, `pip install torch`. On Google Colab it is already there.
+
+**Task.**
+
+1. Solve the normal equations of exercise 2 with `torch.linalg.solve`.
+2. Create the weights with `requires_grad=True`, write the loss of exercise 5 for the standardised feature, and call `backward()`. Compare the gradient PyTorch returns with the formula $\mathbf{X}^\top(\mathbf{X}\mathbf{w} - \mathbf{y})/N$. Then run 60 steps of gradient descent with `torch.optim.SGD` and a learning rate of 0.5.
+3. Train the line on the damaged data of exercise 4 with its three losses: squares, absolute values and relative error. Only the line that computes the loss should change. Use the optimiser `Adam`.
+4. Fit ridge to the data set of exercise 14, task 6, at the $\lambda$ that cross-validation chose there. Do it twice: with the penalty added to the loss, and with the `weight_decay` argument of the optimiser. Which value of `weight_decay` corresponds to $\lambda$?
+5. Fit the lasso in the same way, with $\lambda\lVert\mathbf{w}\rVert_1$ added to the loss. scikit-learn sets eight of the twenty weights to exactly zero. How many does this fit set to zero?
+6. Repair it. Take the gradient step on the squared error alone, and then apply the soft threshold of part 2 to the result. Extend the same loop to the elastic net.
+
+??? success "Solution"
+
+    ```python
+    import torch
+
+    torch.set_default_dtype(torch.float64)                 # the precision of NumPy, so the numbers can be compared
+
+    x, y, x_test, y_test = line_data()                     # the line of exercises 2 to 5 again
+    Xt, yt = torch.tensor(design(x)), torch.tensor(y)
+    w_exact = torch.linalg.solve(Xt.T @ Xt, Xt.T @ yt)     # the normal equations
+    print(w_exact)
+    ```
+
+    ```text
+    tensor([2.1712, 0.7839])
+    ```
+
+    The same bias and slope as in exercise 2. A tensor is PyTorch's array, and for linear algebra it behaves like NumPy's.
+
+    ```python
+    z = (x - x.mean()) / x.std()                           # the standardised feature of exercise 5
+    Zt = torch.tensor(design(z))
+
+    wt = torch.zeros(2, requires_grad=True)                # PyTorch records every operation on wt
+    loss = ((Zt @ wt - yt) ** 2).mean() / 2                # the loss, written as in part 2
+    loss.backward()                                        # and from the record computes the gradient
+    print(wt.grad, Zt.T @ (Zt @ wt.detach() - yt) / len(yt))
+
+    wt = torch.zeros(2, requires_grad=True)
+    optimiser = torch.optim.SGD([wt], lr=0.5)
+    for step in range(60):
+        loss = ((Zt @ wt - yt) ** 2).mean() / 2
+        optimiser.zero_grad()                              # forget the gradient of the previous step
+        loss.backward()
+        optimiser.step()                                   # wt <- wt - lr * gradient
+    slope = wt[1].item() / x.std()                         # back to the original units
+    print(round(wt[0].item() - slope * x.mean(), 4), round(slope, 4))
+    ```
+
+    ```text
+    tensor([-6.1490, -2.2959]) tensor([-6.1490, -2.2959])
+    2.1712 0.7839
+    ```
+
+    **The gradient was never written down.** The first line of the output shows the gradient from `backward()` next to the formula of part 2, and they are the same two numbers. The training loop is the pattern of every PyTorch program: compute the loss, call `backward()`, take a step. After 60 steps the line is $(2.1712, 0.7839)$ again.
+
+    ```python
+    y_out = y.copy()
+    y_out[:5] += 9.0                                       # the five damaged targets of exercise 4
+    yt_out = torch.tensor(y_out)
+    losses_t = {
+        "squares": lambda p: ((p - yt_out) ** 2).mean(),
+        "absolute": lambda p: (p - yt_out).abs().mean(),
+        "relative": lambda p: ((p - yt_out).abs() / yt_out.abs()).mean(),
+    }
+    for name, loss_of in losses_t.items():
+        wt = torch.zeros(2, requires_grad=True)
+        optimiser = torch.optim.Adam([wt], lr=0.05)
+        shrink = torch.optim.lr_scheduler.ExponentialLR(optimiser, gamma=0.998)   # smaller steps as training goes on
+        for step in range(4000):
+            loss = loss_of(Zt @ wt)                        # the only line that differs between the three fits
+            optimiser.zero_grad()
+            loss.backward()
+            optimiser.step()
+            shrink.step()
+        slope = wt[1].item() / x.std()
+        print(f"{name:9s} w = [{wt[0].item() - slope * x.mean():.3f} {slope:.3f}]")
+    ```
+
+    ```text
+    squares   w = [2.939 0.830]
+    absolute  w = [2.193 0.783]
+    relative  w = [1.495 0.853]
+    ```
+
+    **A new loss costs one line.** These are the three lines of exercise 4, to the third decimal. There, the absolute and the relative loss needed a search method that does not use gradients, which works for two parameters and not for two thousand. Here the gradient comes for free, for any loss that can be written down. The absolute value has a kink at zero, so its gradient does not get smaller near the minimum. That is the reason for `Adam` and for the shrinking learning rate: with a constant rate the weights would keep rattling around the answer.
+
+    ```python
+    Xm, ym, w_m = mixed_data()                             # the data set of exercise 14, task 6
+    Xc_t = torch.tensor(Xm - Xm.mean(axis=0))              # centred, so that no bias is needed
+    yc_t = torch.tensor(ym - ym.mean())
+    step_size = 1.0 / torch.linalg.eigvalsh(Xc_t.T @ Xc_t / len(ym)).max().item()   # a safe learning rate
+
+
+    def train(penalty=None, weight_decay=0.0, steps=5000):
+        wt = torch.zeros(20, requires_grad=True)
+        optimiser = torch.optim.SGD([wt], lr=step_size, weight_decay=weight_decay)
+        for _ in range(steps):
+            loss = ((Xc_t @ wt - yc_t) ** 2).mean() / 2
+            if penalty is not None:
+                loss = loss + penalty(wt)                  # the penalty is added to the loss
+            optimiser.zero_grad()
+            loss.backward()
+            optimiser.step()
+        return wt.detach()
+
+
+    lam_r = fits["ridge"].alpha_ / len(ym)                 # scikit-learn's alpha is N * lambda for ridge
+    w_ridge = torch.tensor(fits["ridge"].coef_)
+    in_loss = train(penalty=lambda v: lam_r / 2 * (v ** 2).sum())
+    by_decay = train(weight_decay=lam_r)
+    print(f"penalty in the loss: {(in_loss - w_ridge).abs().max().item():.0e}   "
+          f"weight decay: {(by_decay - w_ridge).abs().max().item():.0e}")
+    ```
+
+    ```text
+    penalty in the loss: 1e-13   weight decay: 1e-13
+    ```
+
+    **Ridge is weight decay.** Both routes agree with scikit-learn to thirteen decimal places. The gradient of $\tfrac{\lambda}{2}\lVert\mathbf{w}\rVert^2$ is $\lambda\mathbf{w}$, and `weight_decay` adds exactly that term to the gradient, so with the loss written as in part 2, `weight_decay` is $\lambda$ itself. Two cautions for later use. `weight_decay` acts on every parameter handed to the optimiser, a bias included, which is why the data were centred here and no bias is fitted. And the equality holds for plain `SGD`. Under `Adam` a penalty in the loss and a decay of the weights are no longer the same thing, which is the reason `AdamW` exists.
+
+    ```python
+    from sklearn.linear_model import ElasticNet, Lasso
+
+    lam_l = fits["lasso"].alpha_
+    w_lasso = torch.tensor(Lasso(alpha=lam_l, tol=1e-13, max_iter=10**7).fit(Xm, ym).coef_)   # solved to full precision
+    gone = w_lasso == 0                                    # the weights scikit-learn sets to zero
+
+    in_loss = train(penalty=lambda v: lam_l * v.abs().sum())
+    print("scikit-learn: exactly zero", int(gone.sum()), "  PyTorch: exactly zero", int((in_loss == 0).sum()))
+    print(in_loss[gone].numpy().round(3))
+    ```
+
+    ```text
+    scikit-learn: exactly zero 8   PyTorch: exactly zero 0
+    [ 0.024  0.01  -0.01   0.014  0.028 -0.005  0.032 -0.002]
+    ```
+
+    **The penalty in the loss gives no zeros.** scikit-learn sets eight weights to exactly zero. Gradient descent on the same loss sets none: the eight end up between $-0.01$ and $0.03$. The loss is right and the method is the problem. The gradient of $\lambda|w|$ is $\pm\lambda$ for every $w$ that is not zero, however small. So a weight near zero is pushed across zero by a step of fixed size, then pushed back, and never comes to rest. This is the version found in many tutorials. It does make the weights small, but nothing has been selected.
+
+    ```python
+    def soft(v, t):
+        """The soft threshold of part 2: move every entry towards zero by t, and stop at zero."""
+        return torch.sign(v) * torch.clamp(v.abs() - t, min=0.0)
+
+
+    def train_prox(lam, mix=1.0, steps=20000):
+        wt = torch.zeros(20, requires_grad=True)
+        for _ in range(steps):
+            loss = ((Xc_t @ wt - yc_t) ** 2).mean() / 2    # only the squared error goes through autograd
+            grad, = torch.autograd.grad(loss, wt)
+            with torch.no_grad():
+                moved = wt - step_size * grad              # an ordinary gradient step
+                wt.copy_(soft(moved, step_size * lam * mix) / (1.0 + step_size * lam * (1.0 - mix)))
+        return wt.detach()
+
+
+    w_prox = train_prox(lam_l)
+    print("lasso:       exactly zero", int((w_prox == 0).sum()), "  same features:", bool(((w_prox == 0) == gone).all()),
+          f"  largest difference {(w_prox - w_lasso).abs().max().item():.0e}")
+
+    lam_e = fits["elastic net"].alpha_
+    w_enet = torch.tensor(ElasticNet(alpha=lam_e, l1_ratio=0.5, tol=1e-13, max_iter=10**7).fit(Xm, ym).coef_)
+    w_prox = train_prox(lam_e, mix=0.5)
+    print("elastic net: exactly zero", int((w_prox == 0).sum()), "  same features:",
+          bool(((w_prox == 0) == (w_enet == 0)).all()), f"  largest difference {(w_prox - w_enet).abs().max().item():.0e}")
+    ```
+
+    ```text
+    lasso:       exactly zero 8   same features: True   largest difference 6e-12
+    elastic net: exactly zero 5   same features: True   largest difference 2e-12
+    ```
+
+    **The soft threshold gives the zeros back.** The loop treats the two parts of the loss differently. The squared error is smooth and gets a gradient step. The penalty has a kink and gets the step that solves it exactly, the soft threshold: a weight that the gradient step leaves within `step_size * lam` of zero is set to zero and stays there. The result has the same eight zeros as scikit-learn and the same weights to eleven decimal places. For the elastic net the threshold uses $\lambda\alpha$ and the result is divided by $1 + \text{step}\cdot\lambda(1 - \alpha)$, which is the formula of part 2 with the step size in it. This scheme is called proximal gradient descent, or ISTA.
+
+    | | NumPy and scikit-learn | PyTorch |
+    |---|---|---|
+    | Gradients | derived by hand, or hidden in the solver | computed from the loss |
+    | A new loss | a new derivation or a slow search | one line |
+    | Ridge | a formula | `weight_decay`, or the penalty in the loss |
+    | Lasso, elastic net | exact zeros, built in | exact zeros only with the soft-threshold step |
+    | Cross-validation, paths | built in | a loop that you write |
+    | Accuracy | to the solver's tolerance | as far as the steps and the learning rate take it |
+
+    For a linear model with a few features scikit-learn is the shorter road, and nothing in this exercise changes that. The point of doing it once in PyTorch is the other direction. Replace `Xc_t @ wt` by a network with hidden layers, and the loss, the penalty, `weight_decay` and the training loop stay exactly as they are.
 
 ## More to try
 

@@ -1,6 +1,7 @@
 # Only needed to regenerate the figures in scripts/, not to build the site.
 # The animation in ml_gradient_descent.py (--only basins) also needs ffmpeg on the PATH.
 # post_to_notebook.py also needs nbformat, nbclient and ipykernel.
+# The PyTorch exercise in ml_linreg_exercises.py (--only torch) also needs torch; without it that part is skipped.
 numpy>=2.0
 matplotlib>=3.9
 scipy>=1.11
