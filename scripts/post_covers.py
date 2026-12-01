@@ -23,6 +23,8 @@ Nothing new. It redraws, at thumbnail scale:
   among faint unlabelled points, split by dashed boundaries.
 * ml-linreg-cover.png: noisy points around a line, with the least-squares
   line in white and the residual of each point in vermilion.
+* ml-md-cover.png: the gradient field of a bowl-shaped function over its
+  contours, with one arrow picked out in vermilion.
 * devops-cover.png: the DevOps loop as an infinity sign, development in
   blue and operations in vermilion, with a dot for each of its eight phases.
 * devops-voting-cover.png: the five parts of the voting app as boxes along
@@ -409,6 +411,28 @@ def cover_ml_linreg(out, dpi, seed=7, n=11):
     plt.close(fig)
 
 
+def cover_ml_md(out, dpi):
+    # A gradient field: the contours of a bowl in white, the gradient at a
+    # grid of points in sky blue, and one of the arrows in vermilion.
+    A = np.array([[1.0, 0.4], [0.4, 2.0]])
+
+    fig = plt.figure(figsize=SIZE)
+    ax = banner_axes(fig)
+    g1, g2 = np.meshgrid(np.linspace(-3.2, 3.2, 300), np.linspace(-2.4, 2.4, 300))
+    F = 0.5 * (A[0, 0] * g1**2 + 2 * A[0, 1] * g1 * g2 + A[1, 1] * g2**2)
+    ax.contour(g1, g2, F, levels=[0.3, 1.2, 2.7, 4.8, 7.5], colors="white", linewidths=1.3, alpha=0.6)
+    q1, q2 = np.meshgrid(np.linspace(-2.6, 2.6, 7), np.linspace(-1.8, 1.8, 5))
+    u, v = A[0, 0] * q1 + A[0, 1] * q2, A[1, 0] * q1 + A[1, 1] * q2
+    ax.quiver(q1, q2, u, v, color=SKY, angles="xy", scale_units="xy", scale=7.5, width=0.009)
+    p = np.array([1.3, 0.9])
+    g = A @ p
+    ax.quiver(p[0], p[1], g[0], g[1], color=LIGHT, angles="xy", scale_units="xy", scale=3.0, width=0.016, zorder=4)
+    ax.set_xlim(-3.2, 3.2)
+    ax.set_ylim(-2.4, 2.4)
+    fig.savefig(out, dpi=dpi)
+    plt.close(fig)
+
+
 COVERS = {
     "euler": ("euler-maruyama-cover.png", cover_euler_maruyama),
     "infomeasure": ("infomeasure-cover.png", cover_infomeasure),
@@ -420,6 +444,7 @@ COVERS = {
     "local-llm-stack": ("local-llm-stack-cover.png", cover_local_llm_stack),
     "mcp-metabase": ("local-llms-metabase-mcp-cover.png", cover_local_llms_metabase_mcp),
     "ml-linreg": ("ml-linreg-cover.png", cover_ml_linreg),
+    "ml-md": ("ml-md-cover.png", cover_ml_md),
 }
 
 
