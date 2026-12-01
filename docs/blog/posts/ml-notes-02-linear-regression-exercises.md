@@ -5,7 +5,7 @@ date:
 categories:
   - Machine learning
 slug: machine-learning-notes-02-linear-regression-exercises
-description: "Thirteen exercises on linear regression with solutions: explore the data, fit a line, score it six ways, change the loss, regularise, model real data."
+description: "Fourteen exercises on linear regression with solutions: explore the data, fit a line, score it six ways, change the loss, regularise, model real data."
 cover: img/ml-linreg-ex-cover.png
 tags:
   - Machine learning
@@ -15,11 +15,11 @@ tags:
 
 # Machine learning notes, part 2, hands on: exercises in linear regression
 
-Reading a derivation is not the same as being able to use it. This post is the practical half of [part 2](ml-notes-02-linear-regression.md): thirteen exercises that follow its sections, from a line fitted by hand to a real medical data set with ten features. Each exercise states a task first. The solution, with code, numbers and a short discussion, is folded away underneath, so that you can try before you look.
+Reading a derivation is not the same as being able to use it. This post is the practical half of [part 2](ml-notes-02-linear-regression.md): fourteen exercises that follow its sections, from a line fitted by hand to a real medical data set with ten features. Each exercise states a task first. The solution, with code, numbers and a short discussion, is folded away underneath, so that you can try before you look.
 
 <!-- more -->
 
-The exercises use three small synthetic data sets, where the rule that produced the data is known and every answer can be checked against it, and one real one: the diabetes data that ships with scikit-learn, so nothing has to be downloaded. The real data are explored before they are modelled: what the target looks like, which features are related to it, and which are related to each other. Along the way every way of scoring a fit from part 2 is computed and compared: the sum of the residuals, the sum of their absolute values, the sum of their squares, the mean absolute error, the mean relative error and the coefficient of determination. And the central comparison of part 2, a model with and without regularisation, is made three times, on a curve, on the real data, and by simulation. One exercise asks a question of another kind: do two groups of patients need two different models?
+The exercises use three small synthetic data sets, where the rule that produced the data is known and every answer can be checked against it, and one real one: the diabetes data that ships with scikit-learn, so nothing has to be downloaded. The real data are explored before they are modelled: what the target looks like, which features are related to it, and which are related to each other. Along the way every way of scoring a fit from part 2 is computed and compared: the sum of the residuals, the sum of their absolute values, the sum of their squares, the mean absolute error, the mean relative error and the coefficient of determination. And the central comparison of part 2, a model with and without regularisation, is made three times, on a curve, on the real data, and by simulation. One exercise asks a question of another kind: do two groups of patients need two different models? The last one sets the three penalties, ridge, the lasso and the elastic net, against each other on data built so that each of them wins once and the weak side of each one shows.
 
 ## How to use this post
 
@@ -1263,6 +1263,267 @@ One data set gives one fit, and it is impossible to tell from it how much of the
 
     **The penalty buys a large drop in variance for a small rise in bias.** With $\ln\lambda = -9$ the degree-12 polynomial has a variance of 0.018 over the whole range where it had 5.2, and its bias in the middle rises from 0.0001 to 0.0065. The sum is the lowest of the four models, level with degree 5. This is the trade that regularisation makes, and the reason it works: a little systematic error accepted, a lot of sensitivity to the particular data set removed.
 
+## Exercise 14: where each penalty is strong, and where it is weak
+
+On the diabetes data the penalties were hard to tell apart, and there was no way to say which one was right, because nobody knows the true weights of real data. With synthetic data the truth can be chosen, and it can be chosen three times, each time to suit a different penalty.
+
+The exercise uses a third penalty next to ridge and the lasso. The elastic net adds both terms at once,
+
+$$
+\lambda\left(\alpha\,\lVert\mathbf{w}\rVert_1 + \frac{1 - \alpha}{2}\,\lVert\mathbf{w}\rVert^2\right),
+$$
+
+with a mixing parameter $\alpha$ between 0, which is ridge, and 1, which is the lasso. Part 2 has [a section on it](ml-notes-02-linear-regression.md#elastic-net). In scikit-learn it is `ElasticNetCV(l1_ratio=0.5)`, where `l1_ratio` is the $\alpha$ above.
+
+The three sources of data have the same size: 40 features, 60 training examples, 2,000 test examples, and Gaussian noise of standard deviation 1 on the target. They differ in the truth.
+
+| Name | The features | The true weights |
+|---|---|---|
+| `sparse` | independent | five features matter, with weights 3, −2, 2, −1.5 and 1. The other 35 have weight zero |
+| `dense` | independent | all forty matter a little, with weights of +0.4 and −0.4 in turn |
+| `groups` | three groups of five near-copies of a hidden quantity, and 25 independent ones | the fifteen group features matter, with weights 0.4, −0.3 and 0.2 inside the three groups. The other 25 have weight zero |
+
+**Task.**
+
+1. Write `make_data(kind, seed)` for the three sources. It returns the training set, the test set and the true weights.
+2. Before running anything, write down which of ridge, the lasso and the elastic net you expect to have the smallest test error on each source.
+3. Draw 50 data sets from each source. On each one fit least squares, ridge, the lasso and the elastic net with $\alpha = 0.5$, with $\lambda$ chosen by cross-validation. Record the test error, how many of the features that matter each model keeps, and how many of those that do not.
+4. On the `groups` data, how often does each model keep all five features of the first group? Their true weights are all 0.4. How far apart are the five fitted weights?
+5. Let cross-validation choose $\alpha$ as well, among 0.1, 0.5, 0.9 and 1. Which value does it choose on each source, and how close does that come to the best of the three penalties?
+6. Averages hide what a single fit looks like. Build one data set that has all three kinds of feature at once: 40 examples and 20 features, of which $x_1$ to $x_3$ are near-copies of one hidden quantity with a true weight of 1 each, $x_4$ to $x_8$ are independent with weights 2, −1.5, 1, −0.7 and 0.5, and $x_9$ to $x_{20}$ have weight zero. Draw the regularisation path of each penalty, and compare the weights at the $\lambda$ of cross-validation with the true ones.
+7. Collect the result in a table: for each penalty, where it is strong and where it is weak.
+
+??? success "Solution"
+
+    ```python
+    from sklearn.linear_model import ElasticNetCV, LassoCV, LinearRegression, RidgeCV
+
+
+    def make_data(kind, seed, n=60, n_test=2000, p=40):
+        """Forty features, noise of standard deviation 1, and a truth that is known."""
+        rng = np.random.default_rng(seed)
+        w = np.zeros(p)
+        if kind == "sparse":                       # five features matter, 35 do not
+            w[:5] = [3.0, -2.0, 2.0, -1.5, 1.0]
+        elif kind == "dense":                      # all forty matter a little
+            w[:] = 0.4 * np.where(np.arange(p) % 2 == 0, 1.0, -1.0)
+        else:                                      # "groups": three groups of five near-copies matter
+            w[0:5], w[5:10], w[10:15] = 0.4, -0.3, 0.2
+
+        def draw(m):
+            F = rng.standard_normal((m, p))
+            if kind == "groups":
+                z = rng.standard_normal((m, 3))    # the three hidden quantities
+                for g in range(3):
+                    F[:, 5 * g:5 * g + 5] = z[:, [g]] + 0.2 * rng.standard_normal((m, 5))
+            return F, F @ w + rng.standard_normal(m)
+
+        Xa, ya = draw(n)
+        Xa_new, ya_new = draw(n_test)
+        return Xa, ya, Xa_new, ya_new, w
+
+
+    lam_grid = np.logspace(-3, 3, 31)
+
+
+    def fit_all(Xa, ya):
+        return {
+            "least squares": LinearRegression().fit(Xa, ya),
+            "ridge": RidgeCV(alphas=lam_grid * len(ya)).fit(Xa, ya),     # alpha is N * lambda for ridge
+            "lasso": LassoCV(cv=5, max_iter=100000).fit(Xa, ya),
+            "elastic net": ElasticNetCV(l1_ratio=0.5, cv=5, max_iter=100000).fit(Xa, ya),
+        }
+
+
+    for kind in ("sparse", "dense", "groups"):
+        scores = {}
+        for seed in range(50):                                           # 50 data sets from the same source
+            Xa, ya, Xa_new, ya_new, w_true = make_data(kind, seed)
+            matter = w_true != 0
+            for name, model in fit_all(Xa, ya).items():
+                kept = model.coef_ != 0
+                scores.setdefault(name, []).append([
+                    rms(ya_new, model.predict(Xa_new)),                  # the error on new data
+                    np.sum(kept & matter), np.sum(kept & ~matter),       # features kept: right ones, wrong ones
+                    np.all(kept[:5]), np.std(model.coef_[:5])])          # the first group: complete? how uneven?
+        print(f"{kind}: {matter.sum()} of 40 features matter")
+        for name, s in scores.items():
+            error, right, wrong, complete, uneven = np.mean(s, axis=0)
+            line = f"  {name:14s} test error {error:.3f}   kept {right:5.2f} that matter, {wrong:5.2f} that do not"
+            if kind == "groups":
+                line += f"   first group complete {complete:4.0%}, spread of its weights {uneven:.2f}"
+            print(line)
+    ```
+
+    ```text
+    sparse: 5 of 40 features matter
+      least squares  test error 1.839   kept  5.00 that matter, 35.00 that do not
+      ridge          test error 1.722   kept  5.00 that matter, 35.00 that do not
+      lasso          test error 1.197   kept  5.00 that matter, 10.80 that do not
+      elastic net    test error 1.374   kept  5.00 that matter, 22.78 that do not
+    dense: 40 of 40 features matter
+      least squares  test error 1.839   kept 40.00 that matter,  0.00 that do not
+      ridge          test error 1.565   kept 40.00 that matter,  0.00 that do not
+      lasso          test error 1.889   kept 34.48 that matter,  0.00 that do not
+      elastic net    test error 1.808   kept 35.76 that matter,  0.00 that do not
+    groups: 15 of 40 features matter
+      least squares  test error 1.761   kept 15.00 that matter, 25.00 that do not   first group complete 100%, spread of its weights 0.89
+      ridge          test error 1.184   kept 15.00 that matter, 25.00 that do not   first group complete 100%, spread of its weights 0.04
+      lasso          test error 1.146   kept  8.26 that matter,  7.04 that do not   first group complete   8%, spread of its weights 0.37
+      elastic net    test error 1.125   kept 13.74 that matter,  9.14 that do not   first group complete  98%, spread of its weights 0.14
+    ```
+
+    <figure markdown="span">
+      ![Six bar charts in two rows. Top: the error on new data of four methods on three kinds of data. Bottom: the number of features each method keeps, divided into features that matter and features that do not](img/ml-linreg-ex-penalties.png){ loading=lazy }
+      <figcaption>Averages over 50 data sets from each source. Top: the error on new data. The dotted line is the noise, which no model can get below. Bottom: the features each model keeps. The part in full colour counts features that matter, the pale part features that do not, and the dashed line marks how many matter in truth.</figcaption>
+    </figure>
+
+    | Test error | `sparse` | `dense` | `groups` |
+    |---|---|---|---|
+    | Least squares | 1.84 | 1.84 | 1.76 |
+    | Ridge | 1.72 | **1.56** | 1.18 |
+    | Lasso | **1.20** | 1.89 | 1.15 |
+    | Elastic net, $\alpha = 0.5$ | 1.37 | 1.81 | **1.12** |
+
+    Each penalty wins once. Ridge and the lasso each have a source on which they fail. The elastic net with a fixed $\alpha$ is never the worst of the three, and where it wins, it wins narrowly.
+
+    **Few features matter: the lasso wins and ridge barely helps.** The lasso finds all five features in every data set and brings the error to 1.20, where the noise alone is 1. Ridge reaches 1.72, hardly better than no penalty at all. It can only make weights smaller. It cannot make them zero, so it carries 35 weights that are pure noise and has to shrink the five real ones along with them. The lasso is not clean either: it keeps 10.8 of the 35 useless features on average. Cross-validation chooses $\lambda$ for the smallest error, and that value is too small for a tidy selection. The one-standard-error rule of the [cross-validation post](cross-validation.md) is the usual remedy.
+
+    **All features matter a little: ridge wins and the lasso does harm.** The lasso's error, 1.89, is higher than that of least squares, 1.84. It sets five or six of the forty weights to zero, and here every zero is a mistake, because every feature has an effect. Its whole advantage rests on the assumption that most weights are zero. When the assumption is false, the lasso is worse than doing nothing. Ridge fits this truth, many small weights of similar size, and has the lowest error, 1.56. No method comes near the noise, because forty real effects cannot be pinned down from sixty examples.
+
+    **Correlated groups: the errors are close and the models are not.** All three penalties help a great deal here, from 1.76 to below 1.2. Correlated features are where least squares suffers most: it gives the five members of the first group weights with a spread of 0.89 around a true value of 0.4. The penalties differ in what they return.
+
+    - The lasso keeps 8.3 of the 15 group features and all five of the first group in only 8% of the data sets. It takes one or two members to stand for a group, and which ones changes from one data set to the next. The prediction is fine. The list of selected features cannot be trusted.
+    - Ridge gives the five members nearly equal weights, with a spread of 0.04, which is the truth. But it also keeps all 25 features that do not matter.
+    - The elastic net keeps the first group complete in 98% of the data sets, with a spread of 0.14, and still removes 16 of the 25 useless features. It has the lowest error of the three, 1.12.
+
+    One detail in the table is worth a second look: least squares has the same error, 1.84, on the first two sources. Its error depends on the features and the noise, which are the same random draws in both, and not on the true weights. A penalty is different. It encodes a guess about the weights, and it helps to the extent that the guess is right.
+
+    ```python
+    for kind in ("sparse", "dense", "groups"):
+        errors, chosen = [], []
+        for seed in range(50):
+            Xa, ya, Xa_new, ya_new, w_true = make_data(kind, seed)
+            model = ElasticNetCV(l1_ratio=[0.1, 0.5, 0.9, 1.0], cv=5, max_iter=100000).fit(Xa, ya)
+            errors.append(rms(ya_new, model.predict(Xa_new)))
+            chosen.append(float(model.l1_ratio_))
+        counts = ", ".join(f"{a} in {chosen.count(a)}" for a in (0.1, 0.5, 0.9, 1.0))
+        print(f"{kind:7s} test error {np.mean(errors):.3f}   alpha chosen: {counts}")
+    ```
+
+    ```text
+    sparse  test error 1.196   alpha chosen: 0.1 in 0, 0.5 in 0, 0.9 in 1, 1.0 in 49
+    dense   test error 1.640   alpha chosen: 0.1 in 48, 0.5 in 0, 0.9 in 0, 1.0 in 2
+    groups  test error 1.136   alpha chosen: 0.1 in 6, 0.5 in 29, 0.9 in 9, 1.0 in 6
+    ```
+
+    **With $\alpha$ chosen by cross-validation, the elastic net adapts.** On the `sparse` data it chooses $\alpha = 1$, the lasso, in 49 of the 50 data sets, and matches the lasso's error. On the `dense` data it chooses 0.1, the value closest to ridge, in 48 of 50, and reaches 1.64, between ridge and the rest. On the `groups` data it mostly chooses 0.5. It is never the worst and never far from the best, which is why it is a reasonable default when nothing is known about the truth. The price is a second hyperparameter and four times the computing, and on the `dense` data it still falls short of ridge, because the grid of $\alpha$ stopped at 0.1.
+
+    **One data set, seen closely.** The numbers so far are averages. The last comparison follows a single data set that contains a correlated group, independent features and useless features together.
+
+    ```python
+    def mixed_data(seed=23, n=40, p=20):
+        """One data set with all three kinds of feature."""
+        rng = np.random.default_rng(seed)
+        w = np.zeros(p)
+        w[0:3] = 1.0                                   # x1 to x3: near-copies of one hidden quantity
+        w[3:8] = [2.0, -1.5, 1.0, -0.7, 0.5]           # x4 to x8: independent features that matter
+        Xm = rng.standard_normal((n, p))               # x9 to x20: features that do not matter
+        Xm[:, 0:3] = rng.standard_normal((n, 1)) + 0.15 * rng.standard_normal((n, 3))
+        return Xm, Xm @ w + rng.standard_normal(n), w
+
+
+    Xm, ym, w_m = mixed_data()
+    fits = {
+        "ridge": RidgeCV(alphas=lam_grid * len(ym)).fit(Xm, ym),
+        "lasso": LassoCV(cv=5, max_iter=100000).fit(Xm, ym),
+        "elastic net": ElasticNetCV(l1_ratio=0.5, cv=5, max_iter=100000).fit(Xm, ym),
+    }
+    print("feature   true  ridge  lasso  elastic net")
+    for j in range(20):
+        print(f"x{j + 1:<8d}{w_m[j]:5.2f} " + " ".join(f"{m.coef_[j] + 0.0:6.2f}" for m in fits.values()))
+    ```
+
+    ```text
+    feature   true  ridge  lasso  elastic net
+    x1        1.00   1.02   1.04   1.01
+    x2        1.00   1.13   1.75   1.16
+    x3        1.00   0.69   0.00   0.59
+    x4        2.00   2.05   2.10   2.02
+    x5       -1.50  -1.70  -1.74  -1.70
+    x6        1.00   1.28   1.18   1.18
+    x7       -0.70  -0.68  -0.64  -0.68
+    x8        0.50   0.05   0.00   0.00
+    x9        0.00   0.23   0.20   0.20
+    x10       0.00   0.13   0.09   0.11
+    x11       0.00   0.31   0.18   0.21
+    x12       0.00  -0.06   0.00   0.00
+    x13       0.00   0.15   0.03   0.12
+    x14       0.00   0.15   0.00   0.02
+    x15       0.00  -0.02   0.00   0.00
+    x16       0.00  -0.10  -0.05  -0.06
+    x17       0.00  -0.32  -0.29  -0.29
+    x18       0.00  -0.02   0.00   0.00
+    x19       0.00   0.05   0.00   0.04
+    x20       0.00   0.07   0.00   0.00
+    ```
+
+    The paths take a few more lines. `enet_path` computes the path of the elastic net for a given $\alpha$, and with $\alpha = 1$ that of the lasso. The ridge path comes from the closed form of exercise 7.
+
+    ```python
+    from sklearn.linear_model import enet_path
+
+    Xc, yc = Xm - Xm.mean(axis=0), ym - ym.mean()          # the path has no bias, so centre the data first
+    fig, axes = plt.subplots(1, 3, figsize=(12, 3.6), sharey=True)
+    for ax, (name, mix) in zip(axes, {"lasso": 1.0, "ridge": 0.0, "elastic net": 0.5}.items()):
+        if name == "ridge":
+            lam_axis = np.logspace(-3, 3, 200)             # ridge needs a larger lambda to shrink the weights
+            paths = np.array([np.linalg.solve(Xc.T @ Xc + len(yc) * v * np.eye(20), Xc.T @ yc) for v in lam_axis])
+            chosen_lam = fits[name].alpha_ / len(yc)       # back from scikit-learn's alpha to lambda
+        else:
+            lam_axis, paths, _ = enet_path(Xc, yc, l1_ratio=mix, alphas=np.logspace(-3, 1, 200))
+            paths, chosen_lam = paths.T, fits[name].alpha_
+        ax.semilogx(lam_axis, paths[:, 8:], color="lightgrey")            # features that do not matter
+        ax.semilogx(lam_axis, paths[:, 3:8], color="tab:blue", ls="--")   # independent features that matter
+        ax.semilogx(lam_axis, paths[:, :3], color="tab:red")              # the correlated group
+        ax.axvline(chosen_lam, color="black", ls=":")                     # the lambda of cross-validation
+        ax.set_title(name)
+        ax.set_xlabel("lambda")
+    axes[0].set_ylabel("weight")
+    plt.show()
+
+    pos = np.arange(20)                                    # the weights at the chosen lambda, as bars
+    plt.figure(figsize=(12, 3.6))
+    for k, (name, m) in enumerate(fits.items()):
+        plt.bar(pos + 0.27 * (k - 1), m.coef_, 0.27, label=name)
+    plt.hlines(w_m, pos - 0.45, pos + 0.45, color="black", label="true weight")
+    plt.xticks(pos, [f"x{j + 1}" for j in pos])
+    plt.legend()
+    plt.show()
+    ```
+
+    <figure markdown="span">
+      ![Three panels with the weights of twenty features against the regularisation parameter, for the lasso, ridge and the elastic net, and below them a bar chart of the fitted weights of the three methods next to the true weights](img/ml-linreg-ex-penalty-paths.png){ loading=lazy }
+      <figcaption>One data set with three kinds of feature. (A) to (C): the regularisation paths of the lasso, of ridge and of the elastic net. Thick lines are the three members of the correlated group, dashed lines the five independent features that matter, grey lines the twelve features that do not. The dotted vertical line is the λ that cross-validation chose. (D): the weights at that λ, with the true weight of each feature as a black line.</figcaption>
+    </figure>
+
+    All three paths start from the same place on the left, the least-squares weights, and those are already wrong about the group: 0.77, 2.06 and 0.22 for three features whose true weights are all 1. What each penalty does from there is its character.
+
+    - **(A) The lasso splits the group.** At the chosen $\lambda$ the three members have the weights 1.04, 1.75 and 0: one is dropped and another carries its share. Along the path the members trade places. Near $\lambda = 2$ it is $x_3$ alone that stands for the group, the very member that is dropped at the chosen $\lambda$. So which one is dropped depends on $\lambda$ as well as on the data. The useless features do become exactly zero, but only from $\lambda = 0.33$, well above the value chosen: there, six of the twelve are still in the model.
+    - **(B) Ridge shrinks everything and removes nothing.** The three group weights are drawn towards each other, 1.02, 1.13 and 0.69 at the chosen $\lambda$, and no curve ever reaches zero. So every one of the twenty features has a weight in the final model, the useless ones $x_9$ to $x_{20}$ included. The largest of those is $-0.32$.
+    - **(C) The elastic net does some of both.** The group weights come together as under ridge, 1.01, 1.16 and 0.59, and from $\lambda \approx 0.7$ upwards the three curves are one. The useless features leave the model one after another, as under the lasso. At the chosen $\lambda$ eight of the twelve are still in.
+    - **(D) Against the truth.** The root-mean-square error of the twenty weights is 0.19 for the elastic net, 0.20 for ridge and 0.32 for the lasso, and three quarters of the lasso's squared error sits in the group. One feature is missed by all three: $x_8$, with a true weight of 0.5, gets 0.05 from ridge and exactly zero from the other two. Forty examples are not enough to tell an effect of that size from noise, and no penalty changes that.
+
+    The data set was chosen to be typical and not flattering. Over 60 data sets drawn in the same way, the median outcome is the one shown: the lasso keeps two of the three group members and six useless features, the elastic net all three members and eight useless features, and ridge everything.
+
+    | | Strong | Weak |
+    |---|---|---|
+    | Ridge | when many features each contribute a little; with correlated features, where it shares the weight evenly and is stable; has a closed form | when few features matter: it keeps every feature, the useless ones included, so the model cannot be read and gains little |
+    | Lasso | when few features matter: it finds them, sets the rest to zero and gives a model that can be read | when many features matter, where it can be worse than no penalty; with correlated features, where its selection is arbitrary and unstable; it keeps some useless features when $\lambda$ is chosen for prediction |
+    | Elastic net | with correlated groups, which it keeps together while still removing features; as a default, with $\alpha$ chosen by cross-validation | two hyperparameters and more computing; less sparse than the lasso; with a fixed $\alpha$ it is second best when the truth is purely sparse or purely dense |
+
+    None of this says which penalty to use on a given real data set, where the truth is hidden. It says what each choice assumes. The lasso bets that most weights are zero, ridge that they are all small, and the elastic net that features come in groups. On real data the bet is checked the usual way, by the error on data the fit did not see, and by asking whether the selected features stay the same when the data change a little.
+
 ## More to try
 
 These have no solutions here. Each one takes the code above a step further.
@@ -1275,6 +1536,7 @@ These have no solutions here. Each one takes the code above a step further.
 - **Lasso from scratch.** Implement coordinate descent with soft thresholding, as described in part 2, and check it against scikit-learn on the diabetes data.
 - **Other groups.** Repeat exercise 10 with the patients divided by age, above and below the median, and then by body mass index, above and below 30. Write down what you expect before each one.
 - **How stable is the conclusion?** Repeat exercises 9 and 11 for 50 different values of `random_state` in the split. Report the mean and the spread of the test $R^2$ of each model. Is ridge on 65 features really better than least squares on 10?
+- **More features than examples.** Repeat exercise 14 with 30 training examples in place of 60, so that there are fewer examples than features. Least squares no longer has a single solution. How many features does the lasso keep at most, and does the elastic net keep more?
 - **A target that is a count.** Simulate targets from a Poisson distribution whose mean depends on $x$. Fit least squares, and then the model that maximum likelihood gives for Poisson noise, and compare.
 
 ## Code

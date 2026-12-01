@@ -41,6 +41,12 @@ What it measures
              their standard errors, an F test, a permutation test, and the
              six measures on the test set.
 * variance:  bias and variance of four models, from 300 simulated data sets.
+* penalties: ridge, the lasso and the elastic net on three kinds of simulated
+             data, each built to favour one of them: the error on new data
+             and the features each model keeps, averaged over 50 data sets.
+* onedataset: one data set with a correlated group, independent features and
+             useless features at once: the regularisation paths of the three
+             penalties, and the fitted weights next to the true ones.
 
 Usage
 -----
@@ -913,6 +919,241 @@ def ex_variance(out=None, dpi=None, n_sets=300, n=40, noise=0.25, seed=5):
               f"for all x: bias^2 = {gap2.mean():.4f}, variance = {var.mean():.4f}")
 
 
+def make_data(kind, seed, n=60, n_test=2000, p=40):
+    """Three sources of data with 40 features, built so that the truth is known.
+
+    sparse: five features matter, 35 do not.
+    dense:  all forty matter a little.
+    groups: three groups of five near-copies of a hidden quantity matter, 25 do not.
+    """
+    rng = np.random.default_rng(seed)
+    w = np.zeros(p)
+    if kind == "sparse":
+        w[:5] = [3.0, -2.0, 2.0, -1.5, 1.0]
+    elif kind == "dense":
+        w[:] = 0.4 * np.where(np.arange(p) % 2 == 0, 1.0, -1.0)
+    else:
+        w[0:5], w[5:10], w[10:15] = 0.4, -0.3, 0.2
+
+    def draw(m):
+        F = rng.standard_normal((m, p))
+        if kind == "groups":
+            z = rng.standard_normal((m, 3))
+            for g in range(3):
+                F[:, 5 * g:5 * g + 5] = z[:, [g]] + 0.2 * rng.standard_normal((m, 5))
+        return F, F @ w + rng.standard_normal(m)
+
+    X, y = draw(n)
+    X_te, y_te = draw(n_test)
+    return X, y, X_te, y_te, w
+
+
+def ex_penalties(out, dpi, repeats=50):
+    import warnings
+
+    from sklearn.linear_model import ElasticNetCV, LassoCV, LinearRegression, RidgeCV
+
+    warnings.simplefilter("ignore")
+    grid = np.logspace(-3, 3, 31)
+
+    def fit_all(X, y):
+        return {
+            "least squares": LinearRegression().fit(X, y),
+            "ridge": RidgeCV(alphas=grid * len(y)).fit(X, y),
+            "lasso": LassoCV(cv=5, max_iter=100000).fit(X, y),
+            "elastic net": ElasticNetCV(l1_ratio=0.5, cv=5, max_iter=100000).fit(X, y),
+            "elastic net, mix by CV": ElasticNetCV(l1_ratio=[0.1, 0.5, 0.9, 1.0], cv=5, max_iter=100000).fit(X, y),
+        }
+
+    kinds = {"sparse": "Few features matter", "dense": "All matter a little", "groups": "Correlated groups"}
+    results = {}
+    for kind in kinds:
+        rows, mixes = {}, []
+        for seed in range(repeats):
+            X, y, X_te, y_te, w = make_data(kind, seed)
+            relevant = w != 0
+            for name, model in fit_all(X, y).items():
+                kept = model.coef_ != 0
+                rows.setdefault(name, []).append((
+                    rms(y_te, model.predict(X_te)), np.sum(kept & relevant), np.sum(kept & ~relevant),
+                    np.all(kept[:5]), np.std(model.coef_[:5]), np.sqrt(np.mean((model.coef_ - w) ** 2))))
+                if name == "elastic net, mix by CV":
+                    mixes.append(model.l1_ratio_)
+        results[kind] = {name: np.mean(np.array(r, dtype=float), axis=0) for name, r in rows.items()}
+        results[kind]["relevant"] = int(relevant.sum())
+        print(f"penalties: {kind}: {int(relevant.sum())} of 40 features matter; averages over {repeats} data sets")
+        for name, m in results[kind].items():
+            if name == "relevant":
+                continue
+            print(f"penalties:   {name:24s} test RMS {m[0]:.3f}; relevant kept {m[1]:5.2f}; others kept {m[2]:5.2f}; "
+                  f"all of the first five kept {m[3]:.2f}; spread of the first five weights {m[4]:.3f}; "
+                  f"RMS error of the weights {m[5]:.3f}")
+        print(f"penalties:   mix chosen by CV: " + ", ".join(
+            f"{v:g} in {int(np.sum(np.array(mixes) == v))}" for v in (0.1, 0.5, 0.9, 1.0)))
+
+    methods = ("least squares", "ridge", "lasso", "elastic net")
+    colours = {"least squares": MUTED, "ridge": AMBER, "lasso": BLUE, "elastic net": ACCENT}
+    ticks = ["least\nsquares", "ridge", "lasso", "elastic\nnet"]
+    pos = np.arange(len(methods))
+    fig, axes = plt.subplots(2, 3, figsize=(10.5, 6.4), layout="constrained", sharey="row")
+    for k, (kind, heading) in enumerate(kinds.items()):
+        res = results[kind]
+        # Top: the error on new data. No method can get below the noise, which is 1.
+        ax = axes[0, k]
+        for i, name in enumerate(methods):
+            edge = AMBER_EDGE if name == "ridge" else "none"
+            ax.bar(i, res[name][0], 0.62, color=colours[name], edgecolor=edge, linewidth=1.0)
+            ax.annotate(f"{res[name][0]:.2f}", (i, res[name][0] + 0.03), ha="center", fontsize=11, color=INK)
+        ax.axhline(1.0, color=INK, lw=1.0, ls=(0, (1, 2)))
+        ax.set_xticks(pos)
+        ax.set_xticklabels([])
+        ax.set_xlim(-0.6, 4.6)  # room on the right for the labels of the two reference lines
+        ax.set_ylim(0.0, 2.2)
+        title(ax, heading)
+        tidy(ax)
+        # Bottom: how many features each model keeps. Full colour: features that matter. Pale: features that do not.
+        ax = axes[1, k]
+        for i, name in enumerate(methods):
+            edge = AMBER_EDGE if name == "ridge" else "none"
+            ax.bar(i, res[name][1], 0.62, color=colours[name], edgecolor=edge, linewidth=1.0)
+            ax.bar(i, res[name][2], 0.62, bottom=res[name][1], color=colours[name], alpha=0.3,
+                   edgecolor=edge, linewidth=1.0)
+        ax.axhline(res["relevant"], color=INK, lw=1.0, ls=(0, (5, 2)))
+        ax.annotate(f"{res['relevant']}\nmatter", (4.55, res["relevant"] + 1.0), ha="right", fontsize=11, color=INK)
+        ax.set_xticks(pos)
+        ax.set_xticklabels(ticks, fontsize=11, color=INK)
+        ax.set_xlim(-0.6, 4.6)
+        ax.set_ylim(0, 48)
+        tidy(ax)
+    axes[0, 0].set_ylabel("error on new data (RMS)", fontsize=12, color=INK)
+    axes[1, 0].set_ylabel("features kept, out of 40", fontsize=12, color=INK)
+    axes[0, 2].annotate("the\nnoise", (4.55, 1.04), ha="right", fontsize=11, color=INK)
+    fig.savefig(out, dpi=dpi)
+    plt.close(fig)
+
+
+def mixed_data(seed=23, n=40, p=20):
+    """One data set with all three kinds of feature at once.
+
+    x1 to x3:   near-copies of one hidden quantity, each with a true weight of 1.
+    x4 to x8:   independent features that matter, with weights 2, -1.5, 1, -0.7, 0.5.
+    x9 to x20:  independent features that do not matter.
+    """
+    rng = np.random.default_rng(seed)
+    w = np.zeros(p)
+    w[0:3] = 1.0
+    w[3:8] = [2.0, -1.5, 1.0, -0.7, 0.5]
+    X = rng.standard_normal((n, p))
+    X[:, 0:3] = rng.standard_normal((n, 1)) + 0.15 * rng.standard_normal((n, 3))
+    return X, X @ w + rng.standard_normal(n), w
+
+
+def ex_onedataset(out, dpi):
+    import warnings
+
+    from matplotlib.lines import Line2D
+    from sklearn.linear_model import ElasticNetCV, LassoCV, RidgeCV, enet_path
+
+    warnings.simplefilter("ignore")
+    X, y, w = mixed_data()
+    N, P = X.shape
+    Xc, yc = X - X.mean(axis=0), y - y.mean()
+    grid = np.logspace(-3, 3, 31)
+    chosen = {
+        "ridge": RidgeCV(alphas=grid * N).fit(X, y),
+        "lasso": LassoCV(cv=5, max_iter=100000).fit(X, y),
+        "elastic net": ElasticNetCV(l1_ratio=0.5, cv=5, max_iter=100000).fit(X, y),
+    }
+    lam = {"ridge": chosen["ridge"].alpha_ / N, "lasso": chosen["lasso"].alpha_, "elastic net": chosen["elastic net"].alpha_}
+
+    lams = np.logspace(-3, 1, 300)
+    lams_ridge = np.logspace(-3, 3, 300)
+    paths = {
+        "lasso": (lams, enet_path(Xc, yc, l1_ratio=1.0, alphas=lams, tol=1e-9, max_iter=200000)[1].T[::-1]),
+        "ridge": (lams_ridge, np.array([np.linalg.solve(Xc.T @ Xc + N * v * np.eye(P), Xc.T @ yc) for v in lams_ridge])),
+        "elastic net": (lams, enet_path(Xc, yc, l1_ratio=0.5, alphas=lams, tol=1e-9, max_iter=200000)[1].T[::-1]),
+    }
+
+    corr = np.corrcoef(X[:, :3], rowvar=False)
+    print(f"onedataset: correlations inside the group: {corr[0, 1]:.2f}, {corr[0, 2]:.2f}, {corr[1, 2]:.2f}")
+    print("onedataset: chosen lambda: " + ", ".join(f"{name} {v:.3f}" for name, v in lam.items()))
+    print("onedataset: feature   true  ridge  lasso  elastic net")
+    for j in range(P):
+        print(f"onedataset: x{j + 1:<8d}{w[j]:5.2f} " + " ".join(f"{chosen[name].coef_[j]:6.2f}" for name in chosen))
+    for name, model in chosen.items():
+        c = model.coef_
+        print(f"onedataset: {name:12s} group members kept {int(np.sum(c[:3] != 0))} of 3; independent kept "
+              f"{int(np.sum(c[3:8] != 0))} of 5; noise features kept {int(np.sum(c[8:] != 0))} of 12; "
+              f"RMS error of the weights {np.sqrt(np.mean((c - w) ** 2)):.3f}")
+
+    colours = {"lasso": BLUE, "ridge": AMBER_EDGE, "elastic net": ACCENT}  # a thin amber line needs the darker tone
+    fig, axes = plt.subplot_mosaic([["lasso", "ridge", "elastic net"], ["bars", "bars", "bars"]],
+                                   figsize=(10.5, 7.8), layout="constrained", height_ratios=[1.0, 0.95])
+    heads = {"lasso": "(A) Lasso", "ridge": "(B) Ridge", "elastic net": "(C) Elastic net, $\\alpha$ = 0.5"}
+    for name, (grid_l, path) in paths.items():
+        ax = axes[name]
+        ax.plot(grid_l, path[:, 8:], color=MUTED, lw=0.9)
+        ax.plot(grid_l, path[:, 3:8], color=colours[name], lw=1.3, ls=(0, (4, 2)))
+        ax.plot(grid_l, path[:, 0:3], color=colours[name], lw=2.0)
+        ax.axvline(lam[name], color=INK, lw=1.0, ls=(0, (1, 2)))
+        ax.axhline(0, color=INK, lw=0.5)
+        ax.set_xscale("log")
+        ax.set_xlim(grid_l[0], grid_l[-1])
+        ax.set_ylim(-1.9, 4.3)  # the band above the curves holds the legend and the notes
+        ax.set_yticks([-1, 0, 1, 2, 3])
+        ax.set_xlabel("$\\lambda$", fontsize=12, color=INK)
+        title(ax, heads[name])
+        tidy(ax)
+    axes["lasso"].set_ylabel("weight", fontsize=12, color=INK)
+    for name in ("ridge", "elastic net"):
+        axes[name].set_yticklabels([])
+    handles = [Line2D([], [], color=INK, lw=2.0), Line2D([], [], color=INK, lw=1.3, ls=(0, (4, 2))),
+               Line2D([], [], color=MUTED, lw=0.9)]
+    axes["ridge"].legend(handles, ["correlated group", "independent, matter", "do not matter"], frameon=False,
+                         fontsize=11, labelcolor=INK, loc="upper right", handlelength=2.4)
+    arrow = dict(arrowstyle="->", color=INK, lw=0.9)
+    group = {name: chosen[name].coef_[:3] for name in chosen}
+    axes["lasso"].annotate("the group is split,\none member is zero", (lam["lasso"] * 1.15, group["lasso"].max() + 0.04),
+                           (0.2, 3.25), fontsize=11, color=INK, arrowprops=arrow)
+    axes["lasso"].annotate("useless\nfeatures:\nexactly zero", (0.45, -0.03), (1.4e-3, -1.62),
+                           fontsize=11, color=INK, arrowprops=arrow)
+    axes["ridge"].annotate("all weights\nshrink, none is\nexactly zero", (40.0, -0.04), (3.5, -1.75),
+                           fontsize=11, color=INK, arrowprops=arrow)
+    axes["elastic net"].annotate("the group\nstays together", (0.75, 0.84), (0.4, 3.25),
+                                 fontsize=11, color=INK, arrowprops=arrow)
+
+    # (D) The weights at the chosen lambda, next to the true ones.
+    ax = axes["bars"]
+    pos = np.arange(P)
+    width = 0.26
+    fills = {"ridge": AMBER, "lasso": BLUE, "elastic net": ACCENT}
+    for k, name in enumerate(("ridge", "lasso", "elastic net")):
+        ax.bar(pos + (k - 1) * width, chosen[name].coef_, width, color=fills[name], label=name,
+               edgecolor=AMBER_EDGE if name == "ridge" else "none", linewidth=1.0)
+    ax.hlines(w, pos - 0.45, pos + 0.45, color=INK, lw=2.0, label="true weight", zorder=4)
+    ax.axhline(0, color=MUTED, lw=1.0)
+    for edge in (2.5, 7.5):
+        ax.axvline(edge, color=MUTED, lw=1.0, ls=(0, (4, 2)))
+    ax.set_ylim(-1.9, 3.2)
+    for x_mid, text in ((1.0, "correlated group"), (5.0, "independent, matter"), (13.5, "do not matter")):
+        ax.annotate(text, (x_mid, 3.1), ha="center", va="top", fontsize=11, color=INK)
+    ax.set_xticks(pos)
+    ax.set_xticklabels([f"$x_{{{j + 1}}}$" for j in pos], fontsize=11, color=INK)
+    ax.set_xlim(-0.6, P - 0.4)
+    ax.set_ylabel("weight", fontsize=12, color=INK)
+    ax.legend(frameon=False, fontsize=11, labelcolor=INK, loc="lower right", ncol=4)
+    ax.annotate("the lasso drops $x_3$\nand loads $x_2$", (2.0, -0.04), (0.2, -1.35), fontsize=11, color=INK,
+                arrowprops=arrow)
+    ax.annotate("a weak effect,\nmissed by all three", (7.0, 0.58), (7.35, 1.5), fontsize=11, color=INK,
+                arrowprops=arrow)
+    ax.annotate("ridge leaves a weight on every\nfeature, also on all of these,\nwhose true weights are zero",
+                (12.6, 0.95), fontsize=11, color=INK)
+    title(ax, "(D) The weights at the chosen $\\lambda$, against the truth")
+    tidy(ax)
+    fig.savefig(out, dpi=dpi)
+    plt.close(fig)
+
+
 FIGURES = {
     "line": (None, ex_line),
     "losses": ("ml-linreg-ex-losses.png", ex_losses),
@@ -924,6 +1165,8 @@ FIGURES = {
     "path": ("ml-linreg-ex-path.png", ex_path),
     "groups": ("ml-linreg-ex-groups.png", ex_groups),
     "variance": (None, ex_variance),
+    "penalties": ("ml-linreg-ex-penalties.png", ex_penalties),
+    "onedataset": ("ml-linreg-ex-penalty-paths.png", ex_onedataset),
 }
 
 
