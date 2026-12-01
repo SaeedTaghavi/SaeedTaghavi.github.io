@@ -641,9 +641,67 @@ best = LassoCV(cv=5).fit(X, y)          # lambda chosen by 5-fold cross-validati
 
 On the data of the figure, `ols` and `ridge` have 12 non-zero weights and `lasso` and `lars` have 3, the same three to six decimal places. `LassoCV` chooses $\lambda = 0.19$ and also keeps exactly those three. The comments are worth a second look: scikit-learn defines the two losses with different factors, and a value of `alpha` copied from one model to the other means something else.
 
-**Ridge or lasso?** The $L_1$ norm is often called one of the best regularisers, and the preference behind that is simple: if something can be zero, let it be zero and not a value close to zero. A sparse model is cheaper to store and to evaluate, and it can be read: it says which features it uses. But the preference holds in one situation and not in another. The lasso does better when the truth is sparse, with a few features that matter and many that do not, as in the example. Ridge does better when many features each contribute a little, and it is the more stable of the two when features are strongly correlated, where the lasso picks one of a correlated group more or less arbitrarily and drops the rest. The elastic net uses both penalties together and is a good default when it is unclear which case applies. The $L_2$ penalty is also much easier to analyse, since it has derivatives everywhere, which is why it comes first in every course.
+**Ridge or lasso?** The $L_1$ norm is often called one of the best regularisers, and the preference behind that is simple: if something can be zero, let it be zero and not a value close to zero. A sparse model is cheaper to store and to evaluate, and it can be read: it says which features it uses. But the preference holds in one situation and not in another. The lasso does better when the truth is sparse, with a few features that matter and many that do not, as in the example. Ridge does better when many features each contribute a little, and it is the more stable of the two when features are strongly correlated, where the lasso picks one of a correlated group more or less arbitrarily and drops the rest. The elastic net, the subject of the next section, uses both penalties together and is a good default when it is unclear which case applies. The $L_2$ penalty is also much easier to analyse, since it has derivatives everywhere, which is why it comes first in every course.
+
+### Elastic net
+
+The lasso has two weaknesses. Faced with a group of strongly correlated features, it keeps one or two of them and drops the rest, and which ones it keeps can change with a small change in the data. And when there are more features than examples, it can select at most as many features as there are examples. The elastic net removes both by using the two penalties at once:
+
+$$
+J_{\text{en}}(\mathbf{w}) = \frac{1}{2N}\lVert\boldsymbol{\Phi}\mathbf{w} - \mathbf{y}\rVert^2 + \lambda\left(\alpha\,\lVert\mathbf{w}\rVert_1 + \frac{1 - \alpha}{2}\,\lVert\mathbf{w}\rVert^2\right).
+$$
+
+There are now two hyperparameters. $\lambda$ sets the strength of the penalty as a whole, as before. The mixing parameter $\alpha$, between 0 and 1, sets how the penalty is divided: $\alpha = 1$ is the lasso, $\alpha = 0$ is ridge, and anything in between is a blend.
+
+Each part contributes what it is good at. The $L_1$ part produces exact zeros, so the model still selects features. The $L_2$ part makes the loss strictly convex, so the solution is unique even when two features are identical, and it ties correlated features together: features that carry the same information receive similar weights. This is called the grouping effect.
+
+For orthonormal features the solution can again be written down, and it is the two earlier rules applied one after the other:
+
+$$
+w^{\text{en}}_j = \frac{\operatorname{sign}\bigl(w^{\text{LS}}_j\bigr)\,\max\bigl(|w^{\text{LS}}_j| - \lambda\alpha,\; 0\bigr)}{1 + \lambda(1 - \alpha)} .
+$$
+
+The numerator is the soft threshold of the lasso, with $\lambda\alpha$ in the place of $\lambda$. The denominator is the shrinkage of ridge, with $\lambda(1 - \alpha)$. With $\lambda = 1$ and $\alpha = 0.5$, a least-squares weight of 3 becomes $(3 - 0.5)/1.5 = 1.67$, and a weight of 0.4 becomes exactly zero.
+
+The constraint region shows the same blend. It lies between the diamond and the disc. It keeps the corners of the diamond, which is why weights can still be exactly zero, and its edges are curved, which is why the solution is unique.
+
+<figure markdown="span">
+  ![Left: a diamond, a disc and a shape between them with corners on the axes and curved edges. Right: a bar chart of the weights of twelve features for the lasso, the elastic net and ridge, with the features divided into two groups and noise](img/ml-linreg-elastic-net.png){ loading=lazy }
+  <figcaption>Left: the constraint regions of the lasso (blue), of ridge (dashed) and of the elastic net with α = 0.5 (red, shaded), each scaled to pass through the same four points on the axes. Right: the weights of the three methods on one data set with twelve features. The first three features are near-copies of one hidden quantity, the next three of another, and the last six are noise.</figcaption>
+</figure>
+
+The right panel is an experiment made for the purpose. There are 60 examples and 12 features. The first three features are near-copies of one hidden quantity, with correlations of 0.97 among them, and the next three are near-copies of a second one. The target depends on the two hidden quantities. The last six features are pure noise. For each method $\lambda$ was chosen by five-fold cross-validation, and the elastic net used $\alpha = 0.5$. The table gives averages over 200 data sets drawn in this way.
+
+| | Lasso | Elastic net | Ridge |
+|---|---|---|---|
+| Group features kept, out of 6 | 5.00 | 5.88 | 6 |
+| Data sets in which all six are kept | 29% | 92% | 100% |
+| Spread of the weights inside a group | 0.58 | 0.21 | 0.20 |
+| Noise features kept, out of 6 | 2.40 | 3.58 | 6 |
+| Root-mean-square error on test data | 1.136 | 1.124 | 1.137 |
+
+**The lasso divides a group unevenly.** On the data set of the figure it gives the three features of the first group the weights 0.37, 1.02 and 1.21, although all three carry the same information, and it nearly drops the middle feature of the second group. Across the 200 data sets it keeps all six group features in fewer than a third of them, and the weights inside a group differ widely.
+
+**The elastic net keeps a group together.** Its weights for the first group are 0.70, 0.91 and 0.94, and it keeps all six group features in 92% of the data sets. In this respect it behaves like ridge.
+
+**It still selects, but less sharply than the lasso.** Ridge keeps every noise feature. The elastic net removes some of them, 2.4 out of 6 on average, where the lasso removes 3.6. That is the price of the $L_2$ part: the model is less sparse.
+
+**The predictions hardly differ.** The three test errors are within 1% of each other. On these data the choice between the methods is a choice about the weights, about which features appear in the model and how stable that list is. It is not a choice about accuracy.
+
+In scikit-learn the model is `ElasticNet`, and the names of its arguments need care: its `alpha` is the $\lambda$ of this post, and its `l1_ratio` is the mixing parameter $\alpha$.
+
+```python
+from sklearn.linear_model import ElasticNet, ElasticNetCV
+
+model = ElasticNet(alpha=lam, l1_ratio=0.5).fit(X, y)                # one lambda, an even blend
+best = ElasticNetCV(l1_ratio=[0.1, 0.5, 0.9, 1.0], cv=5).fit(X, y)   # both chosen by cross-validation
+```
+
+The elastic net is the method to reach for when features come in correlated groups and a selection is still wanted, and when there are more features than examples. Genes that act together, neighbouring pixels and overlapping survey questions are typical cases.
 
 Regularisation is not special to linear regression. The same penalties are added to the loss of logistic regression and, as weight decay, to the loss of deep networks. And one caution belongs here: regularisation does not solve overfitting. It reduces its effects, and it gives us a dial to turn.
+
+<!-- When the regularisation post is published, add here: The idea is also wider than a penalty on the weights, and it has [a post of its own](regularisation.md): where it comes from, what the different penalties say about the answer, and how a method can be regularised with no penalty at all. -->
 
 ## Other ways to measure the error
 
@@ -853,6 +911,7 @@ This average over models is close in spirit to the average over data sets in the
 | Complexity | number of basis functions, or $\lambda$ | too little underfits, too much overfits |
 | Ridge, $L_2$ | $+\,\tfrac{\lambda}{2}\lVert\mathbf{w}\rVert^2$ | small weights, always solvable. MAP with a Gaussian prior |
 | Lasso, $L_1$ | $+\,\lambda\lVert\mathbf{w}\rVert_1$ | sparse weights, feature selection. MAP with a Laplace prior |
+| Elastic net | $+\,\lambda\bigl(\alpha\lVert\mathbf{w}\rVert_1 + \tfrac{1-\alpha}{2}\lVert\mathbf{w}\rVert^2\bigr)$ | sparse weights that keep correlated features together |
 | Model selection | validation set or cross-validation | an honest choice of $M$ and $\lambda$ |
 | Error of a method | bias² + variance + noise | underfitting is bias, overfitting is variance |
 
@@ -886,6 +945,7 @@ Original papers:
 
 - A. E. Hoerl and R. W. Kennard, "Ridge regression: biased estimation for nonorthogonal problems", *Technometrics* 12, 55–67 (1970). [doi:10.1080/00401706.1970.10488634](https://doi.org/10.1080/00401706.1970.10488634)
 - R. Tibshirani, "Regression shrinkage and selection via the lasso", *Journal of the Royal Statistical Society B* 58, 267–288 (1996). [doi:10.1111/j.2517-6161.1996.tb02080.x](https://doi.org/10.1111/j.2517-6161.1996.tb02080.x)
+- H. Zou and T. Hastie, "Regularization and variable selection via the elastic net", *Journal of the Royal Statistical Society B* 67, 301–320 (2005). [doi:10.1111/j.1467-9868.2005.00503.x](https://doi.org/10.1111/j.1467-9868.2005.00503.x)
 - B. Efron, T. Hastie, I. Johnstone and R. Tibshirani, "Least angle regression", *Annals of Statistics* 32, 407–499 (2004). [doi:10.1214/009053604000000067](https://doi.org/10.1214/009053604000000067)
 - S. Geman, E. Bienenstock and R. Doursat, "Neural networks and the bias/variance dilemma", *Neural Computation* 4, 1–58 (1992). [doi:10.1162/neco.1992.4.1.1](https://doi.org/10.1162/neco.1992.4.1.1)
 

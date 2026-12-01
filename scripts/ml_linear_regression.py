@@ -46,6 +46,9 @@ What it measures
 * paths:          the weights of a ridge and a lasso fit against the strength
                   of the penalty, on data where only 3 of 12 features matter,
                   and the shrinkage each penalty applies to a single weight.
+* elasticnet:     the lasso, ridge and the elastic net on data with two groups
+                  of strongly correlated features: the three constraint
+                  regions, the weights on one data set, and averages over 200.
 * constraint:     the constraint regions of the lasso (a diamond) and of ridge
                   (a disc) for two weights, with the contours of a squared
                   error and the point where the lowest contour touches each.
@@ -539,6 +542,125 @@ def fig_correlations(out, dpi, seed=0):
     bar.outline.set_visible(False)
     bar.set_label("correlation", fontsize=12, color=INK)
     title(ax, "Twelve features and the target")
+    fig.savefig(out, dpi=dpi)
+    plt.close(fig)
+
+
+def grouped_data(seed, N=60, N_test=1000):
+    """Twelve features: two groups of three near-copies of a hidden quantity, and six of pure noise.
+
+    The target depends on the two hidden quantities, 3 z1 - 2 z2, plus noise.
+    So the features of a group are strongly correlated with each other, and
+    each of them carries the same information about the target.
+    """
+    rng = np.random.default_rng(seed)
+
+    def draw(n):
+        z = rng.standard_normal((n, 2))
+        X = np.empty((n, 12))
+        X[:, 0:3] = z[:, [0]] + 0.15 * rng.standard_normal((n, 3))
+        X[:, 3:6] = z[:, [1]] + 0.15 * rng.standard_normal((n, 3))
+        X[:, 6:] = rng.standard_normal((n, 6))
+        return X, 3.0 * z[:, 0] - 2.0 * z[:, 1] + rng.standard_normal(n)
+
+    X, y = draw(N)
+    X_te, y_te = draw(N_test)
+    mean, std, y_mean = X.mean(axis=0), X.std(axis=0), y.mean()
+    return (X - mean) / std, y - y_mean, (X_te - mean) / std, y_te - y_mean
+
+
+def fig_elasticnet(out, dpi, repeats=200):
+    import warnings
+
+    from sklearn.linear_model import ElasticNetCV, LassoCV, RidgeCV
+
+    warnings.simplefilter("ignore")
+    mix = 0.5  # the share of the L1 penalty in the elastic net
+    grid = np.logspace(-3, 3, 61)
+
+    def fit_all(X, y):
+        N = len(y)
+        return {
+            "lasso": LassoCV(cv=5).fit(X, y),
+            "elastic net": ElasticNetCV(l1_ratio=mix, cv=5).fit(X, y),
+            "ridge": RidgeCV(alphas=grid * N).fit(X, y),
+        }
+
+    # One data set for the figure and the table of weights.
+    X, y, X_te, y_te = grouped_data(0)
+    corr = np.corrcoef(X, rowvar=False)
+    print(f"elasticnet: correlation inside a group: {corr[0, 1]:.2f}, {corr[0, 2]:.2f}, {corr[1, 2]:.2f}; "
+          f"between the groups: {corr[0, 3]:.2f}")
+    first = fit_all(X, y)
+    print("elasticnet: weights on one data set (features 1-3 group one, 4-6 group two, 7-12 noise)")
+    for name, model in first.items():
+        print(f"  {name:12s} " + " ".join(f"{c:6.2f}" for c in model.coef_))
+    print(f"elasticnet: chosen lambda: lasso {first['lasso'].alpha_:.3f}, elastic net {first['elastic net'].alpha_:.3f}, "
+          f"ridge {first['ridge'].alpha_ / len(y):.3f}")
+
+    # The same comparison on many data sets drawn from the same source.
+    stats = {name: {"group": [], "noise": [], "spread": [], "rms": []} for name in first}
+    for seed in range(repeats):
+        Xs, ys, Xt, yt = grouped_data(seed)
+        for name, model in fit_all(Xs, ys).items():
+            w = model.coef_
+            stats[name]["group"].append(np.sum(w[:6] != 0))
+            stats[name]["noise"].append(np.sum(w[6:] != 0))
+            stats[name]["spread"].append(0.5 * (w[0:3].std() + w[3:6].std()))
+            stats[name]["rms"].append(np.sqrt(np.mean((yt - model.predict(Xt)) ** 2)))
+    print(f"elasticnet: averages over {repeats} data sets")
+    for name, s in stats.items():
+        print(f"  {name:12s} group features kept {np.mean(s['group']):.2f} of 6; noise features kept {np.mean(s['noise']):.2f} of 6; "
+              f"spread of the weights inside a group {np.mean(s['spread']):.3f}; test RMS error {np.mean(s['rms']):.3f}")
+    all_six = {name: float(np.mean(np.array(s["group"]) == 6)) for name, s in stats.items()}
+    print("elasticnet: share of data sets in which all six group features are kept: "
+          + ", ".join(f"{name} {v:.2f}" for name, v in all_six.items()))
+
+    looks = {"lasso": (BLUE, "o"), "elastic net": (ACCENT, "s"), "ridge": (AMBER, "D")}
+    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.4), layout="constrained", width_ratios=[1, 1.7])
+
+    # Left: the three constraint regions, each scaled to pass through (1, 0).
+    ax = axes[0]
+    g1, g2 = np.meshgrid(np.linspace(-1.35, 1.35, 500), np.linspace(-1.35, 1.35, 500))
+    ax.axhline(0.0, color=MUTED, lw=1.0)
+    ax.axvline(0.0, color=MUTED, lw=1.0)
+    penalty = mix * (np.abs(g1) + np.abs(g2)) + 0.5 * (1 - mix) * (g1**2 + g2**2)
+    ax.contourf(g1, g2, penalty, levels=[0.0, mix + 0.5 * (1 - mix)], colors=[ACCENT], alpha=0.16)
+    ax.contour(g1, g2, penalty, levels=[mix + 0.5 * (1 - mix)], colors=[ACCENT], linewidths=2.0)
+    ax.contour(g1, g2, np.abs(g1) + np.abs(g2), levels=[1.0], colors=[BLUE], linewidths=1.5)
+    ax.contour(g1, g2, g1**2 + g2**2, levels=[1.0], colors=[AMBER_EDGE], linewidths=1.5, linestyles=[(0, (5, 2))])
+    arrow = dict(arrowstyle="->", color=MUTED)
+    ax.annotate("lasso", (-0.5, -0.5), (-1.3, -1.25), fontsize=11, color=BLUE, arrowprops=arrow)
+    ax.annotate("elastic net", (-0.54, 0.6), (-1.3, 1.15), fontsize=11, color=ACCENT, arrowprops=arrow)
+    ax.annotate("ridge", (0.71, 0.71), (0.75, 1.15), fontsize=11, color=AMBER_EDGE, arrowprops=arrow)
+    ax.set_aspect("equal")
+    ax.set_xlim(-1.35, 1.35)
+    ax.set_ylim(-1.35, 1.35)
+    ax.set_xlabel("$w_1$", fontsize=12, color=INK)
+    ax.set_ylabel("$w_2$", fontsize=12, color=INK)
+    title(ax, "Three constraint regions")
+    tidy(ax)
+
+    # Right: the weights of the three fits on one data set.
+    ax = axes[1]
+    pos = np.arange(12)
+    width = 0.27
+    for k, (name, model) in enumerate(first.items()):
+        colour, _ = looks[name]
+        ax.bar(pos + (k - 1) * width, model.coef_, width, color=colour, label=name,
+               edgecolor=AMBER_EDGE if name == "ridge" else "none", linewidth=1.0)
+    ax.axhline(0.0, color=MUTED, lw=1.0)
+    for edge in (2.5, 5.5):
+        ax.axvline(edge, color=MUTED, lw=1.0, ls=(0, (4, 2)))
+    top = ax.get_ylim()[1]
+    for x_mid, text in ((1.0, "group one"), (4.0, "group two"), (8.5, "noise")):
+        ax.annotate(text, (x_mid, top), ha="center", va="top", fontsize=11, color=INK)
+    ax.set_xticks(pos)
+    ax.set_xticklabels([f"$x_{{{j + 1}}}$" for j in pos], fontsize=11, color=INK)
+    ax.set_ylabel("weight", fontsize=12, color=INK)
+    ax.legend(frameon=False, fontsize=11, labelcolor=INK, loc="lower right")
+    title(ax, "The weights on one data set")
+    tidy(ax)
     fig.savefig(out, dpi=dpi)
     plt.close(fig)
 
@@ -1154,6 +1276,7 @@ FIGURES = {
     "pairs": ("ml-linreg-pairs.png", fig_pairs),
     "correlations": ("ml-linreg-correlations.png", fig_correlations),
     "paths": ("ml-linreg-paths.png", fig_paths),
+    "elasticnet": ("ml-linreg-elastic-net.png", fig_elasticnet),
     "bias-variance": ("ml-linreg-bias-variance.png", fig_bias_variance),
 }
 
