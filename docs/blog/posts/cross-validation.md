@@ -132,7 +132,7 @@ In practice two things reduce the scatter: more folds, and repeating the whole p
 
 A model fitted on 80% of the data is slightly worse than one fitted on all of it, so cross-validation with few folds overestimates the error a little. More folds reduce that and cost more fits. Five or ten folds are the standard compromise.
 
-Leave-one-out looks ideal and is rarely worth it, with one exception. For least squares and for ridge regression, the prediction for an example that was left out can be computed from the fit on all the data, by a formula, with no refitting at all. This is how scikit-learn's `RidgeCV` works when it is called without a number of folds, as in the exercises.
+Leave-one-out looks ideal and is rarely worth it, with one exception. For least squares and for ridge regression, the prediction for an example that was left out can be computed from the fit on all the data, by a formula, with no refitting at all. This is how scikit-learn's `RidgeCV` works when it is called without a number of folds, as in the exercises. The formula is given [further down](#shortcuts-that-avoid-the-folds).
 
 Folds must respect the structure of the data. Three cases come up often.
 
@@ -158,6 +158,99 @@ Done the right way, the selection is repeated in every round without the validat
 For the scaling of the features the leak is much smaller. On the diabetes data, scaling inside every fold leads to the same $\lambda = 0.417$ as scaling once beforehand. The habit is still worth having, and scikit-learn makes it easy: a pipeline bundles the preparation with the model, so that cross-validation refits both in every round.
 
 A second leak was already mentioned. The cross-validation error of the model that won is not an estimate of its error on new data. Either a test set is kept for that, or the whole procedure, the choice of $\lambda$ included, is wrapped in a second, outer cross-validation. The second option is called nested cross-validation.
+
+## Beyond the basic recipe
+
+The recipe so far is complete. Three practical questions remain: where the list of candidates comes from, what to do when there are two hyperparameters, and whether the folds can be avoided. All three are answered here on the same 353 patients.
+
+<figure markdown="span">
+  ![Three panels. The cross-validation error against lambda for four mixing parameters of the elastic net. The leave-one-out error of ridge regression computed by a formula and by refitting, which coincide. Two information criteria along the lasso path, each with a marked minimum](img/ml-cv-extras.png){ loading=lazy }
+  <figcaption>(A) The cross-validation error of the elastic net, one curve for each mixing parameter α, with a red dot at the minimum of each. (B) The leave-one-out error of ridge regression: by a formula from a single fit (blue), by 353 separate fits (circles), and the 5-fold error for comparison (grey). (C) Two information criteria along the lasso path, with a marker wherever the set of features changes and a red marker at the minimum of each. The grey vertical lines are the two choices of cross-validation for the same model: dashed for the smallest error, which is the red dot on the blue curve of panel (A), and dotted for the one-standard-error rule.</figcaption>
+</figure>
+
+### Where the candidates come from
+
+The example used "100 values of $\lambda$ between 48 and 0.048". Those numbers are not arbitrary.
+
+The upper end is the smallest $\lambda$ at which the lasso sets every weight to zero. Above it nothing changes any more, so there is no point in looking further. It can be computed before any fit:
+
+$$
+\lambda_{\max} = \frac{1}{N}\,\max_j\,\bigl|\mathbf{x}_j^\top(\mathbf{y} - \bar y)\bigr| ,
+$$
+
+the largest covariance, in size, between a feature and the target. For the diabetes data this is 47.99, and the first feature to enter below it is the body mass index. For the elastic net with mixing parameter $\alpha$ the same number is divided by $\alpha$.
+
+From there the grid goes down in equal steps on a logarithmic scale, because the effect of $\lambda$ is multiplicative: going from 0.1 to 0.2 matters as much as going from 10 to 20. scikit-learn takes 100 values down to $\lambda_{\max}/1000$, each about 7% smaller than the one before. That is the 48 and the 0.048.
+
+One check is worth making every time: the minimum should not sit at the end of the grid. If it does, the curve was still falling when the candidates ran out, and the grid has to be extended.
+
+### Two hyperparameters at once: the elastic net
+
+The [elastic net](ml-notes-02-linear-regression.md#elastic-net) has a second hyperparameter, the mixing parameter $\alpha$ between ridge ($\alpha = 0$) and the lasso ($\alpha = 1$). Cross-validation handles it without a new idea.
+
+1. Fix a short list of values for $\alpha$, for example 0.1, 0.5, 0.9 and 1.
+2. For each of them, compute the whole path in $\lambda$ and its cross-validation error, exactly as before.
+3. Take the pair $(\lambda, \alpha)$ with the smallest error.
+
+Step 2 sounds expensive, a hundred fits for every $\alpha$ and every fold, and is not. The solutions for two neighbouring values of $\lambda$ are close to each other. So the solver starts each fit from the solution of the previous one, and needs only a few sweeps to adjust it. This is called a warm start, and it makes a whole path cost little more than a few single fits.
+
+| $\alpha$ | $\lambda$ at the minimum | Cross-validation error (RMS) | Features kept |
+|---|---|---|---|
+| 0.1 | 0.480 | 54.72 | 10 |
+| 0.5 | 0.096 | 53.60 | 10 |
+| 0.9 | 0.285 | 53.56 | 10 |
+| 1, the lasso | 0.417 | 53.51 | 9 |
+
+Panel (A) shows the four curves. The pair with the smallest error is $\alpha = 1$ and $\lambda = 0.417$, so here the elastic net chooses to be the lasso. Two things should be said about that result.
+
+- **The data cannot tell the values of $\alpha$ apart.** The minima for 0.5, 0.9 and 1 differ by 0.09. The five folds differ among themselves by 4.3. The choice of $\alpha$ is decided by a margin fifty times smaller than the noise in the measurement, and another division into folds could turn it around. A second hyperparameter gives cross-validation a second chance to fit noise.
+- **The curve for $\alpha = 0.1$ has its minimum at the end of its grid.** Its grid runs from 480 down to 0.48, and 0.48 is where the minimum is reported. That is the warning sign from above. The curve had not levelled off, and the 54.72 says more about the grid than about $\alpha = 0.1$.
+
+### Shortcuts that avoid the folds
+
+**Ridge: leave-one-out from a single fit.** For ridge regression the predictions on the training data are a linear function of the targets, $\hat{\mathbf{y}} = \mathbf{H}\mathbf{y}$, with
+
+$$
+\mathbf{H}(\lambda) = \mathbf{X}\left(\mathbf{X}^\top\mathbf{X} + N\lambda\,\mathbf{I}\right)^{-1}\mathbf{X}^\top .
+$$
+
+The diagonal entry $H_{nn}$ says how much example $n$ contributes to its own prediction. That is all that is needed to undo the contribution. The error that leaving example $n$ out would give is the ordinary residual divided by $1 - H_{nn}$, and so
+
+$$
+\text{LOO}(\lambda) = \frac{1}{N}\sum_{n=1}^{N}\left(\frac{y_n - \hat y_n}{1 - H_{nn}(\lambda)}\right)^2 .
+$$
+
+One fit on all the data gives the same number as $N$ fits that each leave one example out. It is exact, not an approximation. On the diabetes data, at six values of $\lambda$, the formula and 353 separate fits agree to twelve decimal places, which is panel (B). The formula chooses $\lambda = 0.063$, with an error of 53.8. Five folds choose 0.035, with 53.6. Both lie on the flat part of the curve.
+
+A variant replaces every $H_{nn}$ by their average. It is called generalised cross-validation and chooses the same 0.063 here. scikit-learn's `RidgeCV` uses this shortcut when it is called without a number of folds. The shortcut exists for every model whose predictions are linear in the targets. The lasso is not one of them, because which features it keeps depends on the targets.
+
+**Lasso: an information criterion.** For the lasso there is a way to choose $\lambda$ with no validation at all. Fit the path once, on all the training data, and give every model on it a score with two terms:
+
+$$
+\begin{aligned}
+\text{AIC}(\lambda) &= \frac{\lVert\mathbf{y} - \mathbf{X}\mathbf{w}_\lambda\rVert^2}{\hat\sigma^2} + 2\,k(\lambda) , \\[4pt]
+\text{BIC}(\lambda) &= \frac{\lVert\mathbf{y} - \mathbf{X}\mathbf{w}_\lambda\rVert^2}{\hat\sigma^2} + \ln(N)\,k(\lambda) .
+\end{aligned}
+$$
+
+AIC is the Akaike information criterion and BIC the Bayesian one. In both, the first term is the misfit on the training data, measured in units of the noise variance $\hat\sigma^2$, and $k(\lambda)$ is the number of features in the model, the weights that are not zero. The second term is a charge for each of those features. The two criteria differ only in the size of the charge: 2 for AIC, and $\ln N$ for BIC, which grows with the number of examples. The $\lambda$ with the smallest score wins.
+
+Two things make this work. For the lasso, the number of non-zero weights is a fair count of how many parameters were effectively fitted, although the features were selected by looking at the data. And the noise variance can be estimated from the unpenalised fit, which gives 2,823 here, a standard deviation of 53.
+
+| Method | $\lambda$ | Features kept | $R^2$ on the test set |
+|---|---|---|---|
+| Cross-validation, smallest error | 0.417 | 9 | 0.330 |
+| AIC | 1.09 | 7 | 0.335 |
+| BIC | 2.58 | 6 | 0.340 |
+| Cross-validation, one-standard-error rule | 4.48 | 6 | 0.344 |
+
+Panel (C) shows both criteria, and it is about the same model as the blue curve of panel (A), the lasso. The curves in the two panels look different because they do not plot the same quantity. Panel (A) plots an error, measured on the folds, in the units of the target, and its minimum is at $\lambda = 0.417$, the dashed grey line in panel (C). Panel (C) plots a score: the misfit on the training data plus a charge for every feature, counted from its own minimum.
+
+The charge is what moves the minimum. The criteria ask for a good fit with few features, so they settle on a larger $\lambda$ and a smaller model. Cross-validation has no such charge. Its curve is almost level between 0.05 and 2.6, and inside that stretch it has no reason to prefer few features over many. The one-standard-error rule adds that preference by hand, which is why it ends up next to BIC.
+
+With 353 patients $\ln N$ is 5.87, so BIC charges almost three times as much per feature as AIC and prefers the smaller model. It keeps six features, and they are the same six that the one-standard-error rule kept: sex, body mass index, blood pressure, `s2`, `s3` and `s5`. AIC keeps seven. All four choices in the table lie in the flat valley, and on the test set they cannot be told apart.
+
+The criteria cost one path where cross-validation costs five. The price is what they assume: a linear model that is roughly right, Gaussian noise, and an estimate of the noise variance, which is hard to get when there are more features than examples. Cross-validation assumes none of that. It only needs the folds to be made properly, which is why it remains the default and the criteria are the quick alternative.
 
 ## In code
 
@@ -266,6 +359,71 @@ print(r2_of(cross_val_predict(inside, X, y, cv=folds)).round(2))
 -0.37
 ```
 
+The last three blocks belong to the section "Beyond the basic recipe". First the grid and the three ready-made estimators. Each one builds its grid, runs the folds and refits on all the data in a single call.
+
+```python
+from sklearn.linear_model import ElasticNetCV, RidgeCV
+
+N = len(y_tr)
+lam_max = np.abs(Z_tr.T @ (y_tr - y_tr.mean())).max() / N       # the smallest lambda that empties the lasso
+print(f"lambda_max = {lam_max:.2f}; the grid of LassoCV runs from {cv.alphas_.max():.2f} to {cv.alphas_.min():.3f}")
+
+ridge = RidgeCV(alphas=np.logspace(-3, 2, 101) * N).fit(Z_tr, y_tr)   # leave-one-out, by the formula
+enet = ElasticNetCV(l1_ratio=[0.1, 0.5, 0.9, 1.0], cv=5, max_iter=100000).fit(Z_tr, y_tr)
+print(f"ridge:       lambda = {ridge.alpha_ / N:.3f}")                # scikit-learn's alpha is N * lambda for ridge
+print(f"lasso:       lambda = {cv.alpha_:.3f}")                       # and plain lambda for the other two
+print(f"elastic net: lambda = {enet.alpha_:.3f}, alpha = {enet.l1_ratio_}")
+```
+
+```text
+lambda_max = 47.99; the grid of LassoCV runs from 47.99 to 0.048
+ridge:       lambda = 0.063
+lasso:       lambda = 0.417
+elastic net: lambda = 0.417, alpha = 1.0
+```
+
+A word on the names: scikit-learn calls the strength of the penalty `alpha` and the mixing parameter `l1_ratio`. In this post they are $\lambda$ and $\alpha$.
+
+The leave-one-out formula for ridge, checked against the long way.
+
+```python
+from sklearn.linear_model import Ridge
+
+lam = 0.063
+A = np.column_stack([np.ones(N), Z_tr])                 # a column of ones for the bias
+D = np.eye(A.shape[1])
+D[0, 0] = 0.0                                           # the bias is not penalised
+H = A @ np.linalg.solve(A.T @ A + N * lam * D, A.T)     # predictions on the training data = H @ y
+shortcut = np.mean(((y_tr - H @ y_tr) / (1 - np.diag(H))) ** 2)
+
+slow = []
+for i in range(N):                                      # the same number the long way: 353 fits
+    rest = np.arange(N) != i
+    model = Ridge(alpha=N * lam).fit(Z_tr[rest], y_tr[rest])
+    slow.append((y_tr[i] - model.predict(Z_tr[i:i + 1])[0]) ** 2)
+print(np.sqrt(shortcut).round(6), np.sqrt(np.mean(slow)).round(6))
+```
+
+```text
+53.823842 53.823842
+```
+
+And the lasso chosen by an information criterion, with no folds.
+
+```python
+from sklearn.linear_model import LassoLarsIC
+
+for criterion in ("aic", "bic"):
+    ic = LassoLarsIC(criterion=criterion).fit(Z_tr, y_tr)
+    kept = [name for name, c in zip(data.feature_names, ic.coef_) if c != 0]
+    print(f"{criterion}: lambda = {ic.alpha_:.2f}, {len(kept)} features: {', '.join(kept)}")
+```
+
+```text
+aic: lambda = 1.09, 7 features: sex, bmi, bp, s1, s3, s5, s6
+bic: lambda = 2.58, 6 features: sex, bmi, bp, s2, s3, s5
+```
+
 The script that draws the figures and runs the repetitions is [`scripts/ml_cross_validation.py`](https://github.com/SaeedTaghavi/SaeedTaghavi.github.io/blob/master/scripts/ml_cross_validation.py) in this site's repository.
 
 ## Summary
@@ -280,6 +438,9 @@ The script that draws the figures and runs the repetitions is [`scripts/ml_cross
 | How reliable is the chosen value? | Not very. The quality of the chosen model is reliable, the value is not. |
 | What must be inside the loop? | Everything that learns from the data: scaling, selecting features, filling gaps. |
 | What is the cross-validation error of the winner worth? | Less than it looks. The final estimate comes from the test set. |
+| Where do the candidate values come from? | A logarithmic grid, from the smallest $\lambda$ that empties the model down by a factor of a thousand. |
+| And with two hyperparameters? | One curve for each value of the second one, and the pair with the smallest error. More choices mean more room for noise. |
+| Can the folds be avoided? | For ridge, exactly: leave-one-out from a single fit. For the lasso, by an information criterion, at the price of assumptions. |
 
 ## Further reading
 
@@ -287,4 +448,7 @@ The script that draws the figures and runs the repetitions is [`scripts/ml_cross
 - S. Arlot and A. Celisse, "A survey of cross-validation procedures for model selection", *Statistics Surveys* 4, 40–79 (2010). What is known about the choice of $K$. [doi:10.1214/09-SS054](https://doi.org/10.1214/09-SS054)
 - G. C. Cawley and N. L. C. Talbot, "On over-fitting in model selection and subsequent selection bias in performance evaluation", *Journal of Machine Learning Research* 11, 2079–2107 (2010). Why the error that selected a model flatters it. [jmlr.org/papers/v11/cawley10a.html](https://www.jmlr.org/papers/v11/cawley10a.html)
 - M. Stone, "Cross-validatory choice and assessment of statistical predictions", *Journal of the Royal Statistical Society B* 36, 111–147 (1974). The paper that gave the method its standing. [doi:10.1111/j.2517-6161.1974.tb00994.x](https://doi.org/10.1111/j.2517-6161.1974.tb00994.x)
+- J. Friedman, T. Hastie and R. Tibshirani, "Regularization paths for generalized linear models via coordinate descent", *Journal of Statistical Software* 33(1), 1–22 (2010). The grid that starts at $\lambda_{\max}$, warm starts, and the elastic net with two hyperparameters. [doi:10.18637/jss.v033.i01](https://doi.org/10.18637/jss.v033.i01)
+- G. H. Golub, M. Heath and G. Wahba, "Generalized cross-validation as a method for choosing a good ridge parameter", *Technometrics* 21, 215–223 (1979). The leave-one-out formula and its averaged variant. [doi:10.1080/00401706.1979.10489751](https://doi.org/10.1080/00401706.1979.10489751)
+- H. Zou, T. Hastie and R. Tibshirani, "On the 'degrees of freedom' of the lasso", *Annals of Statistics* 35, 2173–2192 (2007). Why the number of non-zero weights can be used in AIC and BIC. [doi:10.1214/009053607000000127](https://doi.org/10.1214/009053607000000127)
 - The scikit-learn guide on [cross-validation](https://scikit-learn.org/stable/modules/cross_validation.html), for the many ways of making folds.

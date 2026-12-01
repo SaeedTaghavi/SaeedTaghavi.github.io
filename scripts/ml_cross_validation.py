@@ -21,6 +21,10 @@ What it measures
 * stability: the lambda chosen by a single hold-out split, by 5-fold and by
              10-fold cross-validation, each repeated with 200 different
              random divisions of the same patients.
+* extras:    where the grid of lambda comes from, the cross-validation error
+             of the elastic net for four mixing parameters, the
+             leave-one-out error of ridge by a formula and by refitting, and
+             the lasso chosen by AIC and BIC along its path.
 * leak:      50 examples of pure noise with 1000 features. Features are
              selected before cross-validation, which is wrong, and inside
              it, which is right.
@@ -200,6 +204,171 @@ def fig_curve(out, dpi):
     plt.close(fig)
 
 
+def fig_extras(out, dpi):
+    """Where the grid comes from, two hyperparameters at once, and two ways to choose lambda without folds."""
+    from sklearn.linear_model import (ElasticNet, ElasticNetCV, Lasso, LassoCV, LassoLarsIC, LinearRegression, Ridge,
+                                      RidgeCV)
+    from sklearn.model_selection import KFold
+
+    names, Z_tr, Z_te, y_tr, y_te = diabetes()
+    N, P = Z_tr.shape
+    yc = y_tr - y_tr.mean()
+
+    def r2_test(model):
+        r = y_te - model.predict(Z_te)
+        return 1 - np.sum(r**2) / np.sum((y_te - y_te.mean()) ** 2)
+
+    # 1. The grid of candidates: from the smallest lambda that empties the model, down three orders of magnitude.
+    lam_max = np.abs(Z_tr.T @ yc).max() / N
+    cv = LassoCV(cv=5).fit(Z_tr, y_tr)
+    lams = cv.alphas_
+    print(f"extras: lambda_max = max |x_j^T y| / N = {lam_max:.3f}; scikit-learn's grid runs from {lams.max():.3f} "
+          f"to {lams.min():.4f}, {len(lams)} values, each {lams[0] / lams[1]:.4f} times the next")
+    for factor in (1.001, 0.99, 0.9):
+        kept = int(np.sum(Lasso(alpha=lam_max * factor).fit(Z_tr, y_tr).coef_ != 0))
+        print(f"extras:   at {factor} lambda_max the lasso keeps {kept} features")
+    mean_l = cv.mse_path_.mean(axis=1)
+    se_l = cv.mse_path_.std(axis=1, ddof=1) / np.sqrt(5)
+    i_min = int(np.argmin(mean_l))
+    lam_min, lam_1se = float(lams[i_min]), float(lams[np.flatnonzero(mean_l <= mean_l[i_min] + se_l[i_min])[0]])
+
+    # 2. The elastic net: one cross-validation curve for each mixing parameter.
+    mixes = (0.1, 0.5, 0.9, 1.0)
+    en = ElasticNetCV(l1_ratio=list(mixes), cv=5, max_iter=100000).fit(Z_tr, y_tr)
+    curves = {}
+    for k, mix in enumerate(mixes):
+        mean = en.mse_path_[k].mean(axis=1)
+        i = int(np.argmin(mean))
+        model = ElasticNet(alpha=en.alphas_[k][i], l1_ratio=mix, max_iter=100000).fit(Z_tr, y_tr)
+        curves[mix] = (en.alphas_[k], mean, i)
+        print(f"extras: alpha = {mix}: grid from {en.alphas_[k].max():.1f} to {en.alphas_[k].min():.3f}; smallest CV error "
+              f"{np.sqrt(mean[i]):.2f} (RMS) at lambda = {en.alphas_[k][i]:.3f}; {int(np.sum(model.coef_ != 0))} features; "
+              f"test R^2 {r2_test(model):.3f}")
+    print(f"extras: chosen pair: alpha = {en.l1_ratio_}, lambda = {en.alpha_:.3f}; test R^2 {r2_test(en):.3f}")
+    spread = [np.sqrt(c[1][c[2]]) for c in curves.values()]
+    print(f"extras: the four minima differ by {max(spread) - min(spread):.2f}; the five folds at the lasso minimum differ by "
+          f"{np.sqrt(cv.mse_path_[i_min]).max() - np.sqrt(cv.mse_path_[i_min]).min():.1f}")
+    wide = ElasticNetCV(l1_ratio=[0.1, 0.5, 0.7, 0.9, 0.95, 0.99, 1.0], cv=5, max_iter=100000).fit(Z_tr, y_tr)
+    print(f"extras: with seven values of alpha the chosen pair is alpha = {wide.l1_ratio_}, lambda = {wide.alpha_:.3f}")
+
+    # 3. Ridge: the leave-one-out error from one fit, by the formula, against refitting N times.
+    A = np.column_stack([np.ones(N), Z_tr])  # the bias is a column of ones that is not penalised
+    D = np.eye(P + 1)
+    D[0, 0] = 0.0
+
+    def loo_by_formula(lam):
+        H = A @ np.linalg.solve(A.T @ A + N * lam * D, A.T)
+        r = y_tr - H @ y_tr
+        h = np.diag(H)
+        return np.mean((r / (1.0 - h)) ** 2), np.mean(r**2) / (1.0 - h.mean()) ** 2  # exact, and generalised CV
+
+    def loo_by_refitting(lam):
+        errors = []
+        for i in range(N):
+            keep = np.arange(N) != i
+            model = Ridge(alpha=N * lam).fit(Z_tr[keep], y_tr[keep])
+            errors.append((y_tr[i] - model.predict(Z_tr[i:i + 1])[0]) ** 2)
+        return np.mean(errors)
+
+    ridge_lams = np.logspace(-3, 2, 101)
+    loo = np.array([loo_by_formula(lam) for lam in ridge_lams])
+    check_lams = np.logspace(-3, 2, 6)
+    refit = np.array([loo_by_refitting(lam) for lam in check_lams])
+    gaps = [abs(loo_by_formula(lam)[0] - e) for lam, e in zip(check_lams, refit)]
+    print(f"extras: ridge, leave-one-out: formula against {N} refits at {len(check_lams)} values of lambda: "
+          f"largest difference {max(gaps):.1e}")
+    i_loo, i_gcv = int(np.argmin(loo[:, 0])), int(np.argmin(loo[:, 1]))
+    sk = RidgeCV(alphas=ridge_lams * N).fit(Z_tr, y_tr)
+    fold5 = np.array([np.mean([np.mean((y_tr[v] - Ridge(alpha=N * lam).fit(Z_tr[t], y_tr[t]).predict(Z_tr[v])) ** 2)
+                               for t, v in KFold(5).split(Z_tr)]) for lam in ridge_lams])
+    print(f"extras: ridge: leave-one-out chooses lambda = {ridge_lams[i_loo]:.3f} (RMS {np.sqrt(loo[i_loo, 0]):.2f}); "
+          f"generalised CV chooses {ridge_lams[i_gcv]:.3f}; RidgeCV chooses {sk.alpha_ / N:.3f}; "
+          f"5-fold chooses {ridge_lams[int(np.argmin(fold5))]:.3f} (RMS {np.sqrt(fold5.min()):.2f})")
+    print(f"extras: ridge: test R^2 at the leave-one-out choice {r2_test(Ridge(alpha=N * ridge_lams[i_loo]).fit(Z_tr, y_tr)):.3f}")
+
+    # 4. The lasso without folds: an information criterion along the path.
+    # The criterion is smallest just before a new feature enters, so it only has to be evaluated at the
+    # values of lambda where the set of features changes. LARS returns exactly those.
+    from sklearn.linear_model import lars_path
+
+    knots, _, knot_w = lars_path(Z_tr, yc, method="lasso")
+    rss = np.sum((yc[:, None] - Z_tr @ knot_w) ** 2, axis=0)
+    k_active = np.sum(knot_w != 0, axis=0)
+    ols = LinearRegression().fit(Z_tr, y_tr)
+    sigma2 = np.sum((y_tr - ols.predict(Z_tr)) ** 2) / (N - P - 1)
+    aic, bic = rss / sigma2 + 2 * k_active, rss / sigma2 + np.log(N) * k_active
+    print(f"extras: noise variance from the least-squares fit {sigma2:.0f} (standard deviation {np.sqrt(sigma2):.1f}); ln N = {np.log(N):.2f}")
+    print("extras: lambda where the set of features changes, features in the model, AIC and BIC above their minima")
+    for lam, k, a, b in zip(knots, k_active, aic - aic.min(), bic - bic.min()):
+        print(f"extras:   lambda {lam:7.3f}  features {k:2d}  AIC +{a:6.1f}  BIC +{b:6.1f}")
+    for label, crit in (("AIC", aic), ("BIC", bic)):
+        i = int(np.argmin(crit))
+        kept = [n for n, c in zip(names, knot_w[:, i]) if c != 0]
+        r = y_te - (y_tr.mean() + Z_te @ knot_w[:, i])  # the weights at that value of lambda, straight from the path
+        r2 = 1 - np.sum(r**2) / np.sum((y_te - y_te.mean()) ** 2)
+        print(f"extras: {label} chooses lambda = {knots[i]:.3f}: {len(kept)} features ({', '.join(kept)}), test R^2 {r2:.3f}")
+    for label, lam in (("CV, smallest error", lam_min), ("CV, one-standard-error rule", lam_1se)):
+        model = Lasso(alpha=lam).fit(Z_tr, y_tr)
+        print(f"extras: {label}: lambda = {lam:.3f}: {int(np.sum(model.coef_ != 0))} features, test R^2 {r2_test(model):.3f}")
+    for criterion in ("aic", "bic"):
+        ic = LassoLarsIC(criterion=criterion).fit(Z_tr, y_tr)
+        print(f"extras: scikit-learn's LassoLarsIC({criterion}) chooses lambda = {ic.alpha_:.3f}, "
+              f"{int(np.sum(ic.coef_ != 0))} features")
+
+    fig, axes = plt.subplots(1, 3, figsize=(10.5, 4.1), layout="constrained")
+    # (A) one curve for each mixing parameter
+    ax = axes[0]
+    looks = {0.1: (INK, (0, (1, 1.5)), 1.2), 0.5: (INK, (0, (4, 2)), 1.2), 0.9: (INK, "-", 1.0), 1.0: (BLUE, "-", 2.0)}
+    for mix, (grid, mean, i) in curves.items():
+        colour, dash, lw = looks[mix]
+        ax.plot(grid, np.sqrt(mean), color=colour, ls=dash, lw=lw, label=f"$\\alpha$ = {mix:g}" + (", the lasso" if mix == 1 else ""))
+        ax.plot(grid[i], np.sqrt(mean[i]), ls="none", marker="o", ms=5, color=ACCENT, zorder=4)
+    ax.set_xscale("log")
+    ax.set_ylim(52, 82)
+    ax.set_xlabel("$\\lambda$", fontsize=12, color=INK)
+    ax.set_ylabel("RMS error on the fold left out", fontsize=12, color=INK)
+    ax.legend(frameon=False, fontsize=11, labelcolor=INK, loc="upper left", handlelength=2.4)
+    title(ax, "(A) Elastic net: one curve per $\\alpha$")
+    tidy(ax)
+    # (B) ridge: leave-one-out by the formula and by refitting
+    ax = axes[1]
+    ax.plot(ridge_lams, np.sqrt(fold5), color=MUTED, lw=1.2, label="5 folds")
+    ax.plot(ridge_lams, np.sqrt(loo[:, 0]), color=BLUE, lw=2.0, label="leave-one-out, formula")
+    ax.plot(check_lams, np.sqrt(refit), ls="none", marker="o", ms=7, mfc="white", mec=INK, mew=1.4,
+            label=f"leave-one-out, {N} refits", zorder=4)
+    ax.plot(ridge_lams[i_loo], np.sqrt(loo[i_loo, 0]), ls="none", marker="o", ms=6, color=ACCENT, zorder=5)
+    ax.set_xscale("log")
+    ax.set_ylim(52, 82)
+    ax.set_yticklabels([])
+    ax.set_xlabel("$\\lambda$", fontsize=12, color=INK)
+    ax.legend(frameon=False, fontsize=11, labelcolor=INK, loc="upper left")
+    title(ax, "(B) Ridge: no refitting needed")
+    tidy(ax)
+    # (C) the lasso: two information criteria along the path
+    ax = axes[2]
+    ax.plot(knots, bic - bic.min(), color=BLUE, lw=2.0, marker="o", ms=4, label="BIC")
+    ax.plot(knots, aic - aic.min(), color=INK, lw=1.2, ls=(0, (4, 2)), marker="s", ms=4, mfc="white", label="AIC")
+    ax.plot(knots[int(np.argmin(bic))], 0.0, ls="none", marker="o", ms=7, color=ACCENT, zorder=5)
+    ax.plot(knots[int(np.argmin(aic))], 0.0, ls="none", marker="s", ms=7, color=ACCENT, zorder=5)
+    # The two grey lines are the choices of cross-validation for the same model, the lasso of panel (A).
+    ax.axvline(lam_min, color=MUTED, lw=1.2, ls=(0, (4, 2)))
+    ax.axvline(lam_1se, color=MUTED, lw=1.2, ls=(0, (1, 1.5)))
+    ax.annotate("cross-validation:\nsmallest error", (lam_min * 0.93, 12.5), rotation=90, ha="right", va="bottom",
+                fontsize=11, color=INK)
+    ax.annotate("cross-validation:\none-standard-error rule", (lam_1se * 0.93, 17.0), rotation=90, ha="right",
+                va="bottom", fontsize=11, color=INK)
+    ax.set_xscale("log")
+    ax.set_xlim(lams.min(), lams.max())
+    ax.set_ylim(-2, 40)
+    ax.set_xlabel("$\\lambda$", fontsize=12, color=INK)
+    ax.set_ylabel("criterion, above its minimum", fontsize=12, color=INK)
+    ax.legend(frameon=False, fontsize=11, labelcolor=INK, loc="upper left")
+    title(ax, "(C) Lasso: no folds at all")
+    tidy(ax)
+    fig.savefig(out, dpi=dpi)
+    plt.close(fig)
+
+
 def fig_stability(out, dpi, repeats=200):
     from sklearn.linear_model import Lasso, LassoCV
     from sklearn.model_selection import KFold, ShuffleSplit
@@ -285,6 +454,7 @@ FIGURES = {
     "folds": ("ml-cv-folds.png", fig_folds),
     "curve": ("ml-cv-curve.png", fig_curve),
     "stability": ("ml-cv-stability.png", fig_stability),
+    "extras": ("ml-cv-extras.png", fig_extras),
     "leak": (None, leak),
 }
 
