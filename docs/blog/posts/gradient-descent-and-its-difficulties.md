@@ -188,7 +188,7 @@ instead of $(\kappa - 1)/(\kappa + 1)$. The number of steps grows with the squar
 
 <figure markdown="span">
   ![Paths of gradient descent and of descent with momentum in a narrow valley, and the distance to the minimum against the step number for gradient descent, momentum, Nesterov's method and Adam](img/ml-gd-momentum.png){ loading=lazy }
-  <figcaption>A valley with condition number 100. Left: the first 60 steps of gradient descent, blue circles, and of descent with momentum, vermilion squares. Momentum swings far up the walls at first, and it has arrived when plain descent still has almost a third of the way to go. Right: the distance to the minimum for four methods on a logarithmic axis.</figcaption>
+  <figcaption>A valley with condition number 100. Left: the first 60 steps of gradient descent, blue circles, and of descent with momentum, red squares. Momentum swings far up the walls at first, and it has arrived when plain descent still has almost a third of the way to go. Right: the distance to the minimum for four methods on a logarithmic axis.</figcaption>
 </figure>
 
 | Method | Settings | Steps to come within $10^{-6}$ |
@@ -399,7 +399,7 @@ This is momentum again. The previous direction is the previous step divided by i
 
 <figure markdown="span">
   ![Contours of a quadratic bowl with the zigzag path of gradient descent with the best step at every iteration and the two steps of the conjugate gradient method, and the residual against the step number for both methods on a linear system from a diffusion equation](img/ml-gd-conjugate-gradient.png){ loading=lazy }
-  <figcaption>Left: a bowl with condition number 25. Gradient descent with the best step every time, blue circles, needs 136 steps to come within 10⁻⁶ of the minimum. The conjugate gradient method, vermilion squares, takes the same first step and arrives with the second. Right: the linear system of one time step of a diffusion equation, with 841 unknowns and a condition number of 61. Each step of either method costs one product with the matrix.</figcaption>
+  <figcaption>Left: a bowl with condition number 25. Gradient descent with the best step every time, blue circles, needs 136 steps to come within 10⁻⁶ of the minimum. The conjugate gradient method, red squares, takes the same first step and arrives with the second. Right: the linear system of one time step of a diffusion equation, with 841 unknowns and a condition number of 61. Each step of either method costs one product with the matrix.</figcaption>
 </figure>
 
 ### Where such systems come from

@@ -51,7 +51,7 @@ Take a step of unit length in a direction $\mathbf{u}$. The rate of change of $f
 
 <figure markdown="span">
   ![Contours of a function of two variables with its gradient drawn as arrows at a grid of points, and the rate of change of the function at one point as a function of the direction of the step](img/ml-md-gradient.png){ loading=lazy }
-  <figcaption>Left: contours of a bowl-shaped function with its gradient at a grid of points, in blue. The arrows cross the contours at right angles and grow with the slope. At the vermilion point the gradient is (1.96, 2.44), and the dashed line is the tangent of the contour there. Right: the rate of change of f at that point for a step in every direction. It is a cosine with its maximum, 3.13, along the gradient, its minimum against it, and zeros along the contour.</figcaption>
+  <figcaption>Left: contours of a bowl-shaped function with its gradient at a grid of points, in blue. The arrows cross the contours at right angles and grow with the slope. At the red point the gradient is (1.96, 2.44), and the dashed line is the tangent of the contour there. Right: the rate of change of f at that point for a step in every direction. It is a cosine with its maximum, 3.13, along the gradient, its minimum against it, and zeros along the contour.</figcaption>
 </figure>
 
 At a minimum there is no direction of descent left, so the gradient must vanish: $\nabla f = \mathbf{0}$. That equation is how the minimum of a loss is found on paper, and the reason gradients have to be computed at all.
@@ -174,7 +174,7 @@ Some texts remove the doubt by writing the transpose into the symbol. The part t
 
 <figure markdown="span">
   ![The six derivatives that fit in a matrix, each drawn as a grid of cells with one cell per entry, in the numerator layout and in the denominator layout](img/ml-md-layouts.png){ loading=lazy }
-  <figcaption>The six cases as shapes, with one cell for each entry. Top: what is differentiated, over what it is differentiated by. Here m = 3, n = 4, Y is 2 × 3 and X is 4 × 2. Below: the shape of the result in each layout. Every shape in the bottom row is the transpose of the one above it. Filled in vermilion: the arrangement used in this post.</figcaption>
+  <figcaption>The six cases as shapes, with one cell for each entry. Top: what is differentiated, over what it is differentiated by. Here m = 3, n = 4, Y is 2 × 3 and X is 4 × 2. Below: the shape of the result in each layout. Every shape in the bottom row is the transpose of the one above it. Filled in red: the arrangement used in this post.</figcaption>
 </figure>
 
 | Derivative | Numerator layout | Denominator layout |

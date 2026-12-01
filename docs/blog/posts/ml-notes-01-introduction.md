@@ -120,7 +120,7 @@ The main families, with how each would read a digit:
 The figure shows four of these languages on the same small problem: two interleaving half moons of points. All four reach similar accuracy, but the boundaries they draw could hardly look more different.
 
 <figure markdown="span">
-  ![Two interleaving half moons of blue and vermilion points, split by a straight line for logistic regression, by axis-parallel steps for a decision tree, by a curving line for nearest neighbours, and by a nearly straight line for naive Bayes](img/ml-representations.png){ loading=lazy }
+  ![Two interleaving half moons of blue and red points, split by a straight line for logistic regression, by axis-parallel steps for a decision tree, by a curving line for nearest neighbours, and by a nearly straight line for naive Bayes](img/ml-representations.png){ loading=lazy }
   <figcaption>The same 280 training points, four representations. Logistic regression can only draw a straight line. The decision tree builds its boundary from horizontal and vertical steps, one per question. Nearest neighbours follows the data wherever it goes. Gaussian naive Bayes draws a smooth, nearly straight curve, because it models each class as an axis-aligned Gaussian. Test accuracy is between 0.90 and 0.93 for all four.</figcaption>
 </figure>
 

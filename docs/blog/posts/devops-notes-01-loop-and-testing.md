@@ -37,7 +37,7 @@ DevOps is usually drawn as a loop shaped like an infinity sign, with development
 
 <figure markdown="span">
   {% include "devops-loop.svg" %}
-  <figcaption>The DevOps loop. Development (blue) plans, codes, builds and tests; operations (vermilion) releases, deploys, operates and monitors, and what monitoring shows feeds the next plan. Testing runs around the whole loop, moving earlier with shift left and into production with shift right.</figcaption>
+  <figcaption>The DevOps loop. Development (blue) plans, codes, builds and tests; operations (red) releases, deploys, operates and monitors, and what monitoring shows feeds the next plan. Testing runs around the whole loop, moving earlier with shift left and into production with shift right.</figcaption>
 </figure>
 
 - **Plan.** Decide what to build next, as small items in a backlog, from user requests, bug reports and what monitoring has shown.
