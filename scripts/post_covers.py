@@ -23,6 +23,8 @@ Nothing new. It redraws, at thumbnail scale:
   among faint unlabelled points, split by dashed boundaries.
 * ml-linreg-cover.png: noisy points around a line, with the least-squares
   line in white and the residual of each point in vermilion.
+* ml-gd-cover.png: the zigzag path of gradient descent in a narrow valley,
+  over the contours of the valley.
 * ml-md-cover.png: the gradient field of a bowl-shaped function over its
   contours, with one arrow picked out in vermilion.
 * devops-cover.png: the DevOps loop as an infinity sign, development in
@@ -411,6 +413,31 @@ def cover_ml_linreg(out, dpi, seed=7, n=11):
     plt.close(fig)
 
 
+def cover_ml_gd(out, dpi):
+    # Gradient descent in a narrow valley: the contours of a stretched bowl
+    # in white, the zigzag path in vermilion, the minimum as an amber dot.
+    kappa = 12.0
+    h = np.array([1.0, kappa])
+    w = np.array([3.6, 1.0])
+    path = [w.copy()]
+    for _ in range(40):
+        w = w - 2.0 / (1.0 + kappa) * h * w
+        path.append(w.copy())
+    path = np.array(path)
+
+    fig = plt.figure(figsize=SIZE)
+    ax = banner_axes(fig)
+    g1, g2 = np.meshgrid(np.linspace(-4.4, 4.4, 300), np.linspace(-3.3, 3.3, 300))
+    J = 0.5 * (g1**2 + kappa * g2**2)
+    ax.contour(g1, g2, J, levels=[0.6, 2.5, 6.0, 12.0, 21.0, 34.0], colors="white", linewidths=1.3, alpha=0.6)
+    ax.plot(path[:, 0], path[:, 1], color=LIGHT, lw=2.2, marker="o", ms=3.5)
+    ax.scatter(0, 0, s=90, color=AMBER, edgecolors=PETROL_DEEP, linewidths=1.2, zorder=4)
+    ax.set_xlim(-4.4, 4.4)
+    ax.set_ylim(-3.3, 3.3)
+    fig.savefig(out, dpi=dpi)
+    plt.close(fig)
+
+
 def cover_ml_md(out, dpi):
     # A gradient field: the contours of a bowl in white, the gradient at a
     # grid of points in sky blue, and one of the arrows in vermilion.
@@ -445,6 +472,7 @@ COVERS = {
     "mcp-metabase": ("local-llms-metabase-mcp-cover.png", cover_local_llms_metabase_mcp),
     "ml-linreg": ("ml-linreg-cover.png", cover_ml_linreg),
     "ml-md": ("ml-md-cover.png", cover_ml_md),
+    "ml-gd": ("ml-gd-cover.png", cover_ml_gd),
 }
 
 

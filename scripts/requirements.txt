@@ -1,4 +1,5 @@
 # Only needed to regenerate the figures in scripts/, not to build the site.
+# The animation in ml_gradient_descent.py (--only basins) also needs ffmpeg on the PATH.
 numpy>=2.0
 matplotlib>=3.9
 infomeasure>=0.6
