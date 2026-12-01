@@ -30,6 +30,8 @@ Nothing new. It redraws, at thumbnail scale:
 * ml-linreg-ex-cover.png: points around a line with three outliers in amber,
   the least-squares line pulled towards them in vermilion, and the line
   through the bulk of the points in white.
+* ml-cv-cover.png: five rows of five blocks, the fold that is held out in
+  each round in vermilion and the four that are trained on in sky blue.
 * devops-cover.png: the DevOps loop as an infinity sign, development in
   blue and operations in vermilion, with a dot for each of its eight phases.
 * devops-voting-cover.png: the five parts of the voting app as boxes along
@@ -491,6 +493,26 @@ def cover_ml_linreg_ex(out, dpi, seed=3, n=14):
     plt.close(fig)
 
 
+def cover_ml_cv(out, dpi):
+    # Five-fold cross-validation as a staircase: five rows of five blocks, the
+    # block that is held out in vermilion and the four that are trained on in
+    # sky blue.
+    fig = plt.figure(figsize=SIZE)
+    ax = banner_axes(fig)
+    k, width, height, gap = 5, 0.62, 0.36, 0.1
+    for row in range(k):
+        for col in range(k):
+            held_out = col == row
+            x = (col - (k - 1) / 2) * (width + gap) - width / 2
+            y = ((k - 1) / 2 - row) * (height + gap) - height / 2
+            ax.add_patch(plt.Rectangle((x, y), width, height, facecolor=LIGHT if held_out else SKY,
+                                       alpha=1.0 if held_out else 0.55, lw=0))
+    ax.set_xlim(-2.2, 2.2)
+    ax.set_ylim(-1.65, 1.65)
+    fig.savefig(out, dpi=dpi)
+    plt.close(fig)
+
+
 COVERS = {
     "euler": ("euler-maruyama-cover.png", cover_euler_maruyama),
     "infomeasure": ("infomeasure-cover.png", cover_infomeasure),
@@ -505,6 +527,7 @@ COVERS = {
     "ml-md": ("ml-md-cover.png", cover_ml_md),
     "ml-gd": ("ml-gd-cover.png", cover_ml_gd),
     "ml-linreg-ex": ("ml-linreg-ex-cover.png", cover_ml_linreg_ex),
+    "ml-cv": ("ml-cv-cover.png", cover_ml_cv),
 }
 
 
