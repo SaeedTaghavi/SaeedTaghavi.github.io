@@ -625,7 +625,7 @@ For ridge the path differs in one respect: the curves fade towards zero together
 
 The example also shows the price. The three surviving weights are too small, 2.58 where least squares gives 2.88, because the lasso shrinks what it keeps by about $\lambda$. A common repair is to use the lasso only to select the features and then to fit ordinary least squares to the selected ones.
 
-**How it is solved.** $|w|$ has no derivative at zero, so there is no closed form, and plain gradient descent does not produce exact zeros. The loss is still convex, though, and three algorithms are in common use. Coordinate descent optimises one weight at a time by soft thresholding, with the others held fixed, and cycles until nothing changes. Proximal gradient descent, or ISTA, alternates a gradient step on the squared error with a soft-thresholding step. And least angle regression, LARS, computes the whole path of solutions for all values of $\lambda$ at once, at about the cost of one least-squares fit. It can do this because the lasso path is piecewise linear in $\lambda$, as the middle panel shows. scikit-learn has all of them:
+**How it is solved.** $|w|$ has no derivative at zero, so there is no closed form, and plain gradient descent does not produce exact zeros. The loss is still convex, though, and three algorithms are in common use. Coordinate descent optimises one weight at a time by soft thresholding, with the others held fixed, and cycles until nothing changes. Proximal gradient descent, or ISTA, alternates a gradient step on the squared error with a soft-thresholding step. And least angle regression, LARS, computes the whole path of solutions for all values of $\lambda$ at once, at about the cost of one least-squares fit. It can do this because the lasso path is piecewise linear in $\lambda$: straight pieces joined at kinks. The kinks can be seen in the middle panel, where the pieces look bent only because the axis is logarithmic. scikit-learn has all of them:
 
 ```python
 from sklearn.linear_model import Lasso, LassoCV, LassoLars, LinearRegression, Ridge
@@ -687,6 +687,24 @@ The right panel is an experiment made for the purpose. There are 60 examples and
 **It still selects, but less sharply than the lasso.** Ridge keeps every noise feature. The elastic net removes some of them, 2.4 out of 6 on average, where the lasso removes 3.6. That is the price of the $L_2$ part: the model is less sparse.
 
 **The predictions hardly differ.** The three test errors are within 1% of each other. On these data the choice between the methods is a choice about the weights, about which features appear in the model and how stable that list is. It is not a choice about accuracy.
+
+**The regularisation path of the elastic net.** With two hyperparameters there is no longer a single path. There is one path in $\lambda$ for each value of $\alpha$, and together they form a surface: every weight is a function of the pair $(\lambda, \alpha)$. In practice $\alpha$ is fixed at a few values, and the usual picture is drawn once for each.
+
+<figure markdown="span">
+  ![Three panels of weights against the regularisation parameter, for three values of the mixing parameter. In the first the curves of a group leave zero one after another. In the other two they leave zero together and run side by side](img/ml-linreg-elastic-net-paths.png){ loading=lazy }
+  <figcaption>The regularisation path of the elastic net on the data set of the previous figure, for three values of the mixing parameter α. The three features of group one are in red, the three of group two in blue, the six noise features in grey. The dotted line marks the value of λ above which every weight is zero.</figcaption>
+</figure>
+
+Read from right to left, as before, the three panels differ in how a group enters the model.
+
+- **Under the lasso the members of a group enter one at a time.** One feature of group one enters at $\lambda = 2.55$ and carries the group alone. Its weight climbs to 1.81, where least squares gives it 0.72. The second member enters only at $\lambda = 0.75$, and the third at 0.22, by which point the first noise feature is about to come in, at 0.21. Each entry bends the curves of the others, and that is what the sharp kinks are.
+- **Under the elastic net a group enters together.** With $\alpha = 0.5$ the first member enters at $\lambda = 5.10$ and all three are in the model by 4.37. From there the three curves run side by side over a wide range of $\lambda$. The noise features stay out until $\lambda$ falls below 0.48. This is the grouping effect, seen in the path.
+- **A smaller $\alpha$ stretches the picture to the right.** Every weight is zero once $\lambda\alpha$ exceeds the largest $|\boldsymbol{\phi}_j^\top\mathbf{y}|/N$, so the dotted line moves from 2.55 to 5.10 and to 25.5. The curves also become smoother. As $\alpha$ goes to zero the corner where a weight meets zero moves off to infinity, and what remains is the ridge path, in which no weight is ever zero.
+- **At the left edge the three panels agree.** With almost no penalty every method returns the least-squares weights, and those are uneven: 0.68, 0.72 and 1.31 for the three members of group one. The grouping happens in the middle of the path, where the penalty is strong enough to matter.
+
+The shape of the pieces differs too. The lasso path is made of straight pieces in $\lambda$, which look bent here only because the axis is logarithmic. Between two kinks the elastic net path is curved, because of the denominator $1 + \lambda(1 - \alpha)$ in the formula above.
+
+Choosing the two hyperparameters by cross-validation picks one point on the surface: one of the panels, and one vertical line in it. A handful of values of $\alpha$ is usually enough, since the error changes little with $\alpha$, as the table showed.
 
 In scikit-learn the model is `ElasticNet`, and the names of its arguments need care: its `alpha` is the $\lambda$ of this post, and its `l1_ratio` is the mixing parameter $\alpha$.
 

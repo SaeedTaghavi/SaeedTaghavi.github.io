@@ -49,6 +49,8 @@ What it measures
 * elasticnet:     the lasso, ridge and the elastic net on data with two groups
                   of strongly correlated features: the three constraint
                   regions, the weights on one data set, and averages over 200.
+* enpaths:        the regularisation path of the elastic net on the same data,
+                  for three values of the mixing parameter.
 * constraint:     the constraint regions of the lasso (a diamond) and of ridge
                   (a disc) for two weights, with the contours of a squared
                   error and the point where the lowest contour touches each.
@@ -665,6 +667,54 @@ def fig_elasticnet(out, dpi, repeats=200):
     plt.close(fig)
 
 
+def fig_enpaths(out, dpi, seed=0):
+    """The regularisation path of the elastic net: one path in lambda for each mixing parameter."""
+    from sklearn.linear_model import enet_path
+
+    X, y, _, _ = grouped_data(seed)
+    N = len(y)
+    lams = np.exp(np.linspace(np.log(1e-3), np.log(60.0), 400))
+    mixes = (1.0, 0.5, 0.1)
+    groups = ((slice(6, 12), MUTED, 1.0), (slice(3, 6), BLUE, 1.6), (slice(0, 3), ACCENT, 1.6))
+
+    fig, axes = plt.subplots(1, 3, figsize=(10.5, 4.0), layout="constrained", sharey=True)
+    for ax, mix in zip(axes, mixes):
+        _, coefs, _ = enet_path(X, y, l1_ratio=mix, alphas=lams, tol=1e-9, max_iter=200000)
+        paths = coefs.T[::-1]  # enet_path returns the alphas in decreasing order
+        for cols, colour, lw in groups:
+            ax.plot(lams, paths[:, cols], color=colour, lw=lw)
+        lam_max = np.abs(X.T @ y).max() / (N * mix)
+        ax.axvline(lam_max, color=MUTED, lw=1.0, ls=(0, (1, 2)))
+        ax.axhline(0, color=INK, lw=0.5)
+        ax.set_xscale("log")
+        ax.set_xlim(lams[0], lams[-1])
+        ax.set_xlabel("$\\lambda$", fontsize=12, color=INK)
+        name = {1.0: "$\\alpha$ = 1, the lasso", 0.5: "$\\alpha$ = 0.5", 0.1: "$\\alpha$ = 0.1"}[mix]
+        title(ax, name)
+        tidy(ax)
+
+        nonzero = paths != 0
+        inside = lambda mask: lams[mask].max() if mask.any() else float("nan")  # noqa: E731
+        i = int(np.argmin(np.abs(lams - 0.3)))
+        print(f"enpaths: alpha = {mix}: all weights zero from lambda = {lam_max:.2f}; "
+              f"all of group one in the model below {inside(nonzero[:, 0:3].all(axis=1)):.2f}, "
+              f"all six group features below {inside(nonzero[:, 0:6].all(axis=1)):.2f}, "
+              f"first noise feature below {inside(nonzero[:, 6:].any(axis=1)):.3f}")
+        print(f"enpaths: alpha = {mix}: at lambda = {lams[i]:.2f}: group one "
+              + ", ".join(f"{v:.2f}" for v in paths[i, 0:3]) + "; group two "
+              + ", ".join(f"{v:.2f}" for v in paths[i, 3:6])
+              + f"; non-zero weights {int(nonzero[i].sum())}")
+    print("enpaths: least-squares weights of the six group features: "
+          + ", ".join(f"{v:.2f}" for v in fit_least_squares(X, y)[:6]))
+    axes[0].set_ylim(-1.7, 2.1)
+    axes[0].set_ylabel("weight", fontsize=12, color=INK)
+    axes[0].annotate("group one", (1.3e-3, 1.75), fontsize=11, color=ACCENT)
+    axes[0].annotate("group two", (1.3e-3, -1.5), fontsize=11, color=BLUE)
+    axes[0].annotate("noise", (1.3e-3, 0.3), fontsize=11, color=INK)
+    fig.savefig(out, dpi=dpi)
+    plt.close(fig)
+
+
 def fig_paths(out, dpi, seed=0):
     X, y, w_true = sparse_data(seed)
     N, P = X.shape
@@ -1277,6 +1327,7 @@ FIGURES = {
     "correlations": ("ml-linreg-correlations.png", fig_correlations),
     "paths": ("ml-linreg-paths.png", fig_paths),
     "elasticnet": ("ml-linreg-elastic-net.png", fig_elasticnet),
+    "enpaths": ("ml-linreg-elastic-net-paths.png", fig_enpaths),
     "bias-variance": ("ml-linreg-bias-variance.png", fig_bias_variance),
 }
 
