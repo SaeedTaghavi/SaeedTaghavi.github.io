@@ -94,6 +94,16 @@ Learning them one by one is hopeless. Fortunately they are all built from the sa
 
 Pedro Domingos put it in one line: learning = representation + evaluation + optimization. The representation defines what the learner can say. Evaluation decides which of those statements is good. Optimization searches for the best one.
 
+These three are the inside of Mitchell's design. His fourth choice, the learning algorithm, holds two decisions that are worth keeping apart: what counts as a good function, and how to search for one. In the digits example above they were the squared error and the LMS rule that reduces it. Splitting that choice in two gives one recipe of five steps, and the rest of these notes follow it:
+
+1. **Experience**: what data the learner sees, and with what feedback.
+2. **Target**: what exactly is to be learned.
+3. **Representation**: the family of functions the learner can express.
+4. **Evaluation**: what makes one of those functions better than another.
+5. **Optimization**: how to find the best one.
+
+Steps 1 and 2 frame the problem. Steps 3 to 5 are the learning algorithm itself, and they are where one algorithm differs from another.
+
 ### Representation
 
 The representation is the language in which a model is written. Formally, it fixes the hypothesis space: the set of all functions the learner could ever return. A learner cannot learn a function it cannot express, however much data it sees. This is the most important choice of the three, because it decides what can be learned at all.

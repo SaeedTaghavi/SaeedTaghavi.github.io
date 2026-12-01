@@ -21,6 +21,8 @@ Nothing new. It redraws, at thumbnail scale:
   test image 30, a 3, stored in scripts/data/.
 * ml-intro-cover.png: three labelled clusters in the three plot colours
   among faint unlabelled points, split by dashed boundaries.
+* ml-linreg-cover.png: noisy points around a line, with the least-squares
+  line in white and the residual of each point in vermilion.
 * devops-cover.png: the DevOps loop as an infinity sign, development in
   blue and operations in vermilion, with a dot for each of its eight phases.
 * devops-voting-cover.png: the five parts of the voting app as boxes along
@@ -51,6 +53,7 @@ from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.patches import FancyArrowPatch
 
 from euler_maruyama_sho import euler_maruyama_sho
+from ml_linear_regression import fit_least_squares
 
 PETROL = "#1d4e6b"
 PETROL_DEEP = "#0f2e42"
@@ -385,6 +388,27 @@ def cover_local_llms_metabase_mcp(out, dpi):
     plt.close(fig)
 
 
+def cover_ml_linreg(out, dpi, seed=7, n=11):
+    # The picture of least squares: noisy points around a line, the fitted
+    # line in white, and the residual of each point, the distance the loss
+    # measures, in vermilion.
+    rng = np.random.default_rng(seed)
+    x = np.linspace(0.06, 0.94, n) + rng.uniform(-0.02, 0.02, n)
+    y = 0.16 + 0.68 * x + 0.13 * rng.standard_normal(n)
+    w = fit_least_squares(np.column_stack([np.ones_like(x), x]), y)
+    xx = np.array([0.0, 1.0])
+
+    fig = plt.figure(figsize=SIZE)
+    ax = banner_axes(fig)
+    ax.vlines(x, w[0] + w[1] * x, y, color=LIGHT, lw=2.6, zorder=2)
+    ax.plot(xx, w[0] + w[1] * xx, color="white", lw=3.0, solid_capstyle="round", zorder=3)
+    ax.scatter(x, y, s=70, color=SKY, edgecolors=PETROL_DEEP, linewidths=1.0, zorder=4)
+    ax.set_xlim(-0.04, 1.04)
+    ax.set_ylim(0.0, 1.0)
+    fig.savefig(out, dpi=dpi)
+    plt.close(fig)
+
+
 COVERS = {
     "euler": ("euler-maruyama-cover.png", cover_euler_maruyama),
     "infomeasure": ("infomeasure-cover.png", cover_infomeasure),
@@ -395,6 +419,7 @@ COVERS = {
     "ticket-routing": ("ticket-routing-cover.png", cover_ticket_routing),
     "local-llm-stack": ("local-llm-stack-cover.png", cover_local_llm_stack),
     "mcp-metabase": ("local-llms-metabase-mcp-cover.png", cover_local_llms_metabase_mcp),
+    "ml-linreg": ("ml-linreg-cover.png", cover_ml_linreg),
 }
 
 
