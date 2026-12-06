@@ -34,6 +34,8 @@ Nothing new. It redraws, at thumbnail scale:
   each round in vermilion and the four that are trained on in sky blue.
 * ml-reg-cover.png: the constraint regions of ridge, the lasso and the
   elastic net, one inside the other, touching at four points on the axes.
+* directionality-cover.png: a lopsided cross-covariance in vermilion over its
+  mirror image, dashed, in sky blue, with the area between them shaded.
 * devops-cover.png: the DevOps loop as an infinity sign, development in
   blue and operations in vermilion, with a dot for each of its eight phases.
 * devops-voting-cover.png: the five parts of the voting app as boxes along
@@ -63,6 +65,7 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.patches import FancyArrowPatch
 
+from directionality import connectivity, cross_cov, input_vector, stationary
 from euler_maruyama_sho import euler_maruyama_sho
 from ml_linear_regression import fit_least_squares
 
@@ -534,6 +537,25 @@ def cover_ml_reg(out, dpi):
     plt.close(fig)
 
 
+def cover_directionality(out, dpi):
+    # Direction as a lopsided curve: the cross-covariance of two signals in
+    # vermilion, and its mirror image, dashed, in sky blue. The area between
+    # the two is what the asymmetry score measures.
+    A, S0 = stationary(connectivity(), input_vector(1.4))
+    taus = np.linspace(-6.0, 6.0, 601)
+    c = cross_cov(A, S0, taus)
+    fig = plt.figure(figsize=SIZE)
+    ax = banner_axes(fig)
+    ax.fill_between(taus, c, c[::-1], where=c > c[::-1], color=LIGHT, alpha=0.3, lw=0)
+    ax.plot([0, 0], [0, 1.08 * c.max()], color="white", lw=1.0, alpha=0.6)
+    ax.plot(taus, c[::-1], color=SKY, lw=2.2, ls=(0, (3, 2)))
+    ax.plot(taus, c, color=LIGHT, lw=2.8)
+    ax.set_xlim(-6.4, 6.4)
+    ax.set_ylim(-0.12 * c.max(), 1.2 * c.max())
+    fig.savefig(out, dpi=dpi)
+    plt.close(fig)
+
+
 COVERS = {
     "euler": ("euler-maruyama-cover.png", cover_euler_maruyama),
     "infomeasure": ("infomeasure-cover.png", cover_infomeasure),
@@ -550,6 +572,7 @@ COVERS = {
     "ml-linreg-ex": ("ml-linreg-ex-cover.png", cover_ml_linreg_ex),
     "ml-cv": ("ml-cv-cover.png", cover_ml_cv),
     "ml-reg": ("ml-reg-cover.png", cover_ml_reg),
+    "directionality": ("directionality-cover.png", cover_directionality),
 }
 
 
