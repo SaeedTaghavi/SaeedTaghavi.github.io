@@ -345,3 +345,5 @@ Three containers give you a private, offline chat assistant: Ollama for the mode
 - check `ollama ps` to see what a model really costs in VRAM, and shrink the context with a Modelfile when a model asks for more than it needs.
 
 From there, swapping in a coding model is one `ollama pull` away.
+
+The next post in this series uses the same Ollama service to measure such models: [Running a code benchmark by hand: HumanEval on a local model](running-a-code-benchmark.md).
