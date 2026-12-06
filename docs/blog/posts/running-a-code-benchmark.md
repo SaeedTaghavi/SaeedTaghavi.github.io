@@ -4,7 +4,7 @@ date:
 categories:
   - Engineering
 slug: running-a-code-benchmark
-description: "What running a code benchmark means in practice: HumanEval against a local model in Ollama, built by hand in five steps, with the scoring in a container that has no network."
+description: "HumanEval against a local model in Ollama, built by hand in plain Python: the prompt, the API call, code extraction, and scoring in a container with no network."
 cover: img/running-a-code-benchmark-cover.png
 tags:
   - LLM
