@@ -237,3 +237,5 @@ python plots.py
 ```
 
 The first run downloads the model, about 6 GB. Everything is seeded and decoding is greedy, so the numbers should come out the same, up to small differences between GPUs and library versions.
+
+A later post puts this model behind an HTTP endpoint and load-tests it: [Serving a fine-tuned model: a ticket-routing API and its load test](ticket-routing-api.md).

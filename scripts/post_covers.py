@@ -50,6 +50,10 @@ Nothing new. It redraws, at thumbnail scale:
   sent to a chip (the model), and on the right the grid of verdicts: a filled
   sky-blue square for an answer that passed its tests, a hollow vermilion one
   with a cross for an answer that failed.
+* ticket-routing-api-cover.png: a line of ticket cards waiting at a vermilion
+  gate (the lock that lets one request at a time reach the GPU), the chip
+  behind it, and below them four sky-blue bars that double in height: the
+  waiting time measured with 1, 2, 4 and 8 clients.
 * local-llms-metabase-mcp-cover.png: a chat bubble (the model's client) on
   the left, joined through a plug to a hub (the MCP server), which fans out to
   two tools in sky blue and a database in amber.
@@ -610,6 +614,37 @@ def cover_running_benchmark(out, dpi):
     plt.close(fig)
 
 
+def cover_ticket_routing_api(out, dpi):
+    # A line of tickets waits at a gate, one passes at a time to the model
+    # (the chip). Below, the waiting time for 1, 2, 4 and 8 clients as bars
+    # that double. The gate is vermilion and the bars are sky blue; they also
+    # differ in shape, so nothing depends on colour alone.
+    fig = plt.figure(figsize=SIZE)
+    ax = banner_axes(fig)
+    y = 0.85
+    for cx in (-1.75, -1.15, -0.55):
+        ax.add_patch(plt.Rectangle((cx - 0.24, y - 0.2), 0.48, 0.4, facecolor="white", alpha=0.92, lw=0, zorder=2))
+        for k, w in enumerate((0.34, 0.24, 0.3)):
+            ax.plot([cx - 0.17, cx - 0.17 + w], [y + 0.1 - 0.1 * k] * 2, color=PETROL, lw=1.4, alpha=0.6, zorder=3)
+    gate = 0.08
+    for y0, y1 in ((y + 0.26, y + 0.62), (y - 0.62, y - 0.26)):
+        ax.plot([gate, gate], [y0, y1], color=LIGHT, lw=5, solid_capstyle="round", zorder=3)
+    ax.add_patch(
+        FancyArrowPatch((-0.2, y), (0.72, y), arrowstyle="-|>", mutation_scale=12,
+                        color="white", alpha=0.8, lw=1.8, zorder=1)
+    )
+    _chip(ax, 1.35, y, 0.34, AMBER)
+    base, width = -1.45, 0.42
+    for k, height in enumerate((0.13, 0.26, 0.52, 1.04)):
+        x = -1.55 + 0.95 * k
+        ax.add_patch(plt.Rectangle((x, base), width, height, facecolor=SKY, alpha=0.95, lw=0, zorder=2))
+    ax.plot([-1.75, 1.95], [base, base], color="white", lw=1.2, alpha=0.6, zorder=1)
+    ax.set_xlim(-2.2, 2.2)
+    ax.set_ylim(-1.65, 1.65)
+    fig.savefig(out, dpi=dpi)
+    plt.close(fig)
+
+
 COVERS = {
     "euler": ("euler-maruyama-cover.png", cover_euler_maruyama),
     "infomeasure": ("infomeasure-cover.png", cover_infomeasure),
@@ -621,6 +656,7 @@ COVERS = {
     "local-llm-stack": ("local-llm-stack-cover.png", cover_local_llm_stack),
     "mcp-metabase": ("local-llms-metabase-mcp-cover.png", cover_local_llms_metabase_mcp),
     "benchmark": ("running-a-code-benchmark-cover.png", cover_running_benchmark),
+    "routing-api": ("ticket-routing-api-cover.png", cover_ticket_routing_api),
     "ml-linreg": ("ml-linreg-cover.png", cover_ml_linreg),
     "ml-md": ("ml-md-cover.png", cover_ml_md),
     "ml-gd": ("ml-gd-cover.png", cover_ml_gd),
