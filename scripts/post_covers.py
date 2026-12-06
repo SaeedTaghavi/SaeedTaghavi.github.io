@@ -46,6 +46,10 @@ Nothing new. It redraws, at thumbnail scale:
 * local-llm-stack-cover.png: a laptop and a phone on the left, joined
   through one vermilion gate (nginx, the only open port) to a chat window and
   a GPU chip inside a dashed box (the Docker network nothing outside reaches).
+* running-a-code-benchmark-cover.png: three problem cards on the left, each
+  sent to a chip (the model), and on the right the grid of verdicts: a filled
+  sky-blue square for an answer that passed its tests, a hollow vermilion one
+  with a cross for an answer that failed.
 * local-llms-metabase-mcp-cover.png: a chat bubble (the model's client) on
   the left, joined through a plug to a hub (the MCP server), which fans out to
   two tools in sky blue and a database in amber.
@@ -556,6 +560,56 @@ def cover_directionality(out, dpi):
     plt.close(fig)
 
 
+def cover_running_benchmark(out, dpi):
+    # Problems on the left, as cards with lines of text, each sent to the model
+    # (the chip). On the right, one square per answer: filled sky blue for
+    # passed, hollow vermilion with a cross for failed, so the two also differ
+    # in shape and stay apart in greyscale.
+    fig = plt.figure(figsize=SIZE)
+    ax = banner_axes(fig)
+    cards = [(-1.5, y) for y in (0.9, 0.0, -0.9)]
+    for cx, cy in cards:
+        ax.add_patch(
+            FancyArrowPatch(
+                (cx + 0.5, cy), (-0.52, 0.28 * np.sign(cy)), connectionstyle="arc3,rad=0.0",
+                arrowstyle="-|>", mutation_scale=11, color="white", alpha=0.7, lw=1.8, zorder=1,
+            )
+        )
+        ax.add_patch(
+            plt.Rectangle((cx - 0.46, cy - 0.25), 0.92, 0.5, facecolor="white", alpha=0.92, lw=0, zorder=2)
+        )
+        for k, w in enumerate((0.7, 0.52, 0.62)):
+            ax.plot([cx - 0.36, cx - 0.36 + w], [cy + 0.12 - 0.12 * k] * 2, color=PETROL, lw=1.6, alpha=0.6, zorder=3)
+    _chip(ax, 0.0, 0.0, 0.32, AMBER)
+    ax.add_patch(
+        FancyArrowPatch((0.5, 0.0), (0.82, 0.0), arrowstyle="-|>", mutation_scale=11,
+                        color="white", alpha=0.7, lw=1.8, zorder=1)
+    )
+    side, step = 0.24, 0.34
+    failed = {(1, 0), (3, 2), (0, 3)}
+    for row in range(5):
+        for col in range(4):
+            x = 0.98 + col * step
+            y = 0.68 - row * step
+            if (col, row) in failed:
+                ax.add_patch(
+                    plt.Rectangle((x - side / 2, y - side / 2), side, side,
+                                  facecolor=PETROL_DEEP, edgecolor=LIGHT, lw=2.2, zorder=2)
+                )
+                d = 0.055
+                ax.plot([x - d, x + d], [y - d, y + d], color=LIGHT, lw=2.0, solid_capstyle="round", zorder=3)
+                ax.plot([x - d, x + d], [y + d, y - d], color=LIGHT, lw=2.0, solid_capstyle="round", zorder=3)
+            else:
+                ax.add_patch(
+                    plt.Rectangle((x - side / 2, y - side / 2), side, side,
+                                  facecolor=SKY, alpha=0.95, lw=0, zorder=2)
+                )
+    ax.set_xlim(-2.2, 2.2)
+    ax.set_ylim(-1.65, 1.65)
+    fig.savefig(out, dpi=dpi)
+    plt.close(fig)
+
+
 COVERS = {
     "euler": ("euler-maruyama-cover.png", cover_euler_maruyama),
     "infomeasure": ("infomeasure-cover.png", cover_infomeasure),
@@ -566,6 +620,7 @@ COVERS = {
     "ticket-routing": ("ticket-routing-cover.png", cover_ticket_routing),
     "local-llm-stack": ("local-llm-stack-cover.png", cover_local_llm_stack),
     "mcp-metabase": ("local-llms-metabase-mcp-cover.png", cover_local_llms_metabase_mcp),
+    "benchmark": ("running-a-code-benchmark-cover.png", cover_running_benchmark),
     "ml-linreg": ("ml-linreg-cover.png", cover_ml_linreg),
     "ml-md": ("ml-md-cover.png", cover_ml_md),
     "ml-gd": ("ml-gd-cover.png", cover_ml_gd),
